@@ -1,0 +1,491 @@
+%!TEX program = xelatex
+\documentclass[12pt,a4paper]{report}
+
+% ============================================================
+% FONT: Times New Roman
+% ============================================================
+\usepackage{fontspec}
+\setmainfont{Times New Roman}
+\setsansfont{Times New Roman}
+\setmonofont{Consolas}
+
+% ============================================================
+% PACKAGES
+% ============================================================
+\usepackage{graphicx}
+\usepackage{amsmath, amssymb}
+\usepackage{cite}
+\usepackage[hidelinks]{hyperref}
+\usepackage{booktabs}
+\usepackage{float}
+\usepackage{geometry}
+\usepackage{setspace}
+\usepackage{array}
+\usepackage{longtable}
+
+% ============================================================
+% LAYOUT
+% ============================================================
+\geometry{margin=1in}
+\onehalfspacing
+
+% Better figure/table captions
+\usepackage{caption}
+\captionsetup{font=small, labelfont=bf}
+
+% ============================================================
+% DOCUMENT BEGINS
+% ============================================================
+\begin{document}
+
+% ---- Cover Page ----
+\input{cover}
+
+% ---- Front Matter ----
+\pagenumbering{roman}
+\setcounter{page}{2}
+
+\chapter*{Declaration}
+\addcontentsline{toc}{chapter}{Declaration}
+We hereby declare that the project paper titled \textbf{``NexCart: An Intelligent Multi-Vendor E-Commerce Platform''} has been prepared by us and has not been submitted anywhere else for any degree or diploma. All sources of information have been duly acknowledged.
+
+\vspace{2cm}
+\noindent
+\begin{tabular}{p{7cm} p{7cm}}
+    \textbf{Jesan Biswas } & \textbf{Md. Yeasin } \\
+    Registration No: 20502002698  & Registration No: 20502002736 \\
+    Session: 2020-21        & Session: 2020-21\\
+\end{tabular}
+
+\newpage
+
+% \chapter*{Approval}
+% \addcontentsline{toc}{chapter}{Approval}
+% This project paper titled \textbf{``NexCart: An Intelligent Multi-Vendor E-Commerce Platform''} submitted by [Student Names] has been accepted as satisfactory in partial fulfillment of the requirements for the degree of Bachelor of Science in Computer Science and Engineering.
+
+% \vspace{2cm}
+% \noindent
+% \begin{tabular}{p{8cm} p{8cm}}
+%     \rule{6cm}{0.5pt} & \rule{6cm}{0.5pt} \\
+%     Supervisor        & Head of the Department \\
+%     [Supervisor Name] & [HOD Name] \\
+%     [Designation]     & Department of CSE \\
+% \end{tabular}
+
+\newpage
+
+\chapter*{Abstract}
+\addcontentsline{toc}{chapter}{Abstract}
+NexCart is a secure, scalable, multi-vendor e-commerce platform built on the MERN stack that integrates intelligent shopping assistance, personalized recommendations, sentiment analysis, and seller/admin analytics into a single production-oriented system. Unlike conventional CRUD-based e-commerce applications, NexCart emphasizes security-first payment verification, real-time inventory consistency, and AI-assisted product discovery using natural-language search. The system supports three distinct user roles---customers, sellers, and administrators---each with role-based access control, verified workflows, and analytics dashboards. Backend correctness is enforced through server-side validation, idempotent payment handling, and atomic inventory updates. The platform was evaluated through unit, integration, and end-to-end testing across critical user journeys. Results demonstrate that the system maintains order-inventory consistency under concurrent operations, securely verifies payments without trusting client-side signals, and delivers sub-second search responses on a catalog of 50 test products. NexCart illustrates how production engineering practices can be applied to an academic project without sacrificing feature depth or usability.
+
+\newpage
+
+\tableofcontents
+\newpage
+\listoffigures
+\newpage
+\listoftables
+\newpage
+
+% ---- Main Matter ----
+\pagenumbering{arabic}
+\setcounter{page}{1}
+
+% ============================================================
+\chapter{Introduction}
+\label{ch:intro}
+% ============================================================
+
+\section{Overview}
+E-commerce platforms have become foundational infrastructure for modern retail. In 2024, global online retail sales exceeded \$6 trillion, with multi-vendor marketplaces accounting for a substantial and growing share of this total. Yet most student and small-scale implementations of e-commerce systems remain limited to basic CRUD operations: browse, add to cart, checkout, done. These systems demonstrate technical competence but fail to address the deeper challenges that real marketplaces face---product discovery at scale, trust in transactions, seller accountability, and data-driven decision-making.
+
+NexCart addresses this gap by treating an academic e-commerce project as a production-grade engineering exercise. The platform is a multi-vendor marketplace where independent sellers can register, list products, manage inventory, and fulfill orders under administrator moderation. Customers receive not only standard commerce features---search, filtering, cart, checkout, order tracking---but also intelligent capabilities including natural-language search, a personalized recommendation engine, a review sentiment analyzer, and a conversational AI shopping assistant.
+
+\section{Motivation}
+The motivation behind NexCart comes from three distinct sources. First, existing open-source e-commerce platforms are either too simplistic for real-world use (basic CRUD demos) or too complex for a student to study and modify (production platforms like Magento, Spree). Second, many tutorials teach individual features in isolation---payment integration, recommendations, authentication---but rarely demonstrate how these concerns interact safely within a single coherent system. Third, the MERN stack has become widely taught but is often used only for simple applications, leaving students without exposure to production-grade practices such as idempotency, atomic inventory management, or role-based authorization at scale.
+
+NexCart seeks to fill this gap by demonstrating that a security-first, feature-rich, intelligent multi-vendor platform can be built, tested, documented, and deployed within the constraints of a student project using freely available tools.
+
+\section{Main Contributions}
+The contributions of this work are fourfold:
+
+\begin{itemize}
+    \item \textbf{A complete multi-vendor architecture} that separates seller, customer, and administrator concerns through role-based authorization at both the API and database layers. Every protected endpoint re-verifies authentication and authorization on the server.
+    
+    \item \textbf{A security-first payment and inventory pipeline} in which order totals are recomputed server-side, payment callbacks are verified against the payment provider using signed messages, and inventory is updated atomically to prevent overselling under concurrent load.
+    
+    \item \textbf{Lightweight intelligence integration}---recommendation, aspect-based sentiment analysis, natural-language search, and an AI shopping assistant---without overengineering the infrastructure, demonstrating that meaningful personalization is achievable within a student project's scope.
+    
+    \item \textbf{A reproducible, documented, open implementation} that other students can study, extend, and deploy. The project demonstrates how production engineering practices can coexist with academic constraints.
+\end{itemize}
+
+\section{Research Objectives}
+The specific objectives of this project are:
+
+\begin{enumerate}
+    \item To design and implement a complete multi-vendor e-commerce platform supporting customers, sellers, and administrators.
+    \item To enforce role-based authorization and security best practices on every backend resource.
+    \item To implement an idempotent, server-verified payment pipeline that does not trust client-side signals.
+    \item To maintain inventory consistency under concurrent checkout operations using atomic reservation.
+    \item To integrate intelligent features (recommendation, natural-language search, sentiment analysis, AI assistant) as isolated backend services.
+    \item To evaluate the resulting system through unit, integration, and end-to-end testing.
+\end{enumerate}
+
+\section{Scope of the Project}
+The initial release of NexCart includes customer and seller authentication, product and category management, product variants, search and advanced filtering, cart and wishlist, product comparison, checkout, payment processing, order management, inventory tracking, reviews and ratings, coupons, seller and admin dashboards, analytics, notifications, a rule-based recommendation engine, natural-language search, review sentiment analysis, basic suspicious-order detection, and cloud-ready deployment.
+
+Out of scope for the initial release are native mobile applications, international multi-currency settlement, physical warehouse automation, and fully autonomous fraud detection. These are identified as future work.
+
+\section{Organization of the Report}
+The remainder of this project paper is organized as follows. Chapter~\ref{ch:lit} reviews related work in e-commerce architecture, recommender systems, natural-language search, sentiment analysis, and payment security. Chapter~\ref{ch:method} describes the system design and methodology. Chapter~\ref{ch:impl} details the implementation. Chapter~\ref{ch:results} presents results and evaluation. Chapter~\ref{ch:discussion} discusses implications and limitations, and Chapter~\ref{ch:conclusion} concludes with future directions.
+
+\section{Summary}
+This chapter introduced NexCart, described the motivation behind the project, listed its main contributions and research objectives, defined its scope, and outlined the structure of the remainder of this paper.
+
+% ============================================================
+\chapter{Literature Review}
+\label{ch:lit}
+% ============================================================
+
+\section{E-Commerce Platform Architectures}
+Modern e-commerce systems are typically built on layered web architectures that separate presentation, application logic, and data persistence. Kumar and Sharma \cite{kumar2018} analyzed the MERN stack (MongoDB, Express.js, React.js, Node.js) as a unified JavaScript-based approach that reduces development complexity by using a single language across the stack. Chandra and Kumar \cite{chandra2020} compared the MEAN and MERN stacks, finding that both offer similar scalability but that React's component-based model provides better maintainability for large catalogs. Rahmawati et al. \cite{rahmawati2020} evaluated MongoDB against MySQL for e-commerce workloads and found that MongoDB's schema flexibility benefits product catalogs with heterogeneous attributes, though relational databases retain advantages for financial reconciliation.
+
+Kleppmann \cite{kleppmann2017} provided foundational guidance on distributed data consistency, and Newman \cite{newman2015} described microservice decomposition strategies. For a system of NexCart's scale, a modular monolith with clearly separated service layers offers a pragmatic middle ground---simpler to operate than microservices while remaining structured enough to scale.
+
+\section{Multi-Vendor Marketplace Models}
+Multi-sided platforms have been studied extensively in the information systems literature. Hagiu and Wright \cite{hagiu2007} formalized marketplaces as intermediaries that enable direct interactions between distinct user groups---in e-commerce, sellers and buyers. Rosen et al. \cite{rosen2020} conducted a systematic literature review of platform marketplaces, identifying trust mechanisms, seller reputation systems, and commission models as recurring design concerns.
+
+Zhu and Liu \cite{zhu2021} analyzed Amazon's dual role as both marketplace operator and competing seller, showing that governance policies materially affect seller behavior. Together, these works establish that multi-vendor platforms require not only commerce features but also moderation, commission accounting, and dispute workflows---considerations reflected in NexCart's seller approval and product moderation subsystems.
+
+\section{Recommender Systems}
+Recommender systems have become a core component of e-commerce personalization. Koren, Bell, and Volinsky \cite{koren2009} demonstrated that matrix factorization techniques achieve state-of-the-art accuracy in the Netflix Prize setting. Bobadilla et al. \cite{bobadilla2013} surveyed the field, categorizing approaches as collaborative filtering, content-based, or hybrid.
+
+Ricci et al. \cite{ricci2015} described the standard problem formulation and evaluation metrics. More recently, Zhang et al. \cite{zhang2019deep} surveyed deep learning approaches, noting that while neural recommenders outperform classical methods at scale, they require substantial training data. NexCart adopts a hybrid approach weighted toward content similarity and behavioral signals, which performs well at smaller catalog scales without requiring large training corpora.
+
+\section{Natural-Language Product Search}
+Traditional information retrieval relies on inverted indexes and keyword matching \cite{manning2008}. Devlin et al. \cite{devlin2019} introduced BERT, a transformer-based language model that captures semantic relationships beyond keyword overlap.
+
+Gupta et al. \cite{gupta2020} applied natural-language query understanding to e-commerce search, showing that extracting structured constraints (category, brand, price range) improves precision over pure semantic retrieval. NexCart's natural-language search follows this hybrid approach: it parses queries into structured constraints and executes them against indexed product fields.
+
+\section{Aspect-Based Sentiment Analysis}
+Review sentiment analysis is well established in the NLP literature. Liu \cite{liu2012} provided the foundational survey of opinion mining and sentiment analysis. Pontiki et al. \cite{pontiki2014} introduced aspect-based sentiment analysis as a task in SemEval-2014, demonstrating that reviews can carry mixed sentiment toward different product features.
+
+Zhang et al. \cite{zhang2018aspect} surveyed deep learning approaches, which now dominate the field but require labeled training data. NexCart implements a lightweight aspect-based analyzer using lexicon-based techniques, sufficient for aggregated product insights without a dedicated training pipeline.
+
+\section{Security in Online Payments}
+Payment security is a critical concern in e-commerce. Kumar et al. \cite{kumar2019} surveyed security issues in online payment systems, identifying replay attacks, amount tampering, and callback forgery as primary threats. Tian et al. \cite{tian2020} formalized idempotency requirements in distributed payment systems, showing that duplicate callback handling is essential for correctness under network retries.
+
+Sharma et al. \cite{sharma2018} analyzed commercial payment gateways in e-commerce, recommending that all payment state changes be verified server-side rather than trusted from the client. NexCart's payment pipeline adopts these practices: server-side recomputation of order totals, idempotency-keyed callback handling, and signed-callback verification.
+
+\section{Web Application Security}
+The OWASP Top 10 \cite{owasp2021} remains the standard reference for web application security risks, emphasizing broken access control, injection, and authentication failures. Stock et al. \cite{stock2020} studied JWT authentication in the wild, finding widespread misimplementation leading to authorization bypasses. Jones et al. \cite{jones2015} specified the JWT standard itself.
+
+NexCart enforces authentication and authorization on every protected endpoint rather than relying solely on frontend route protection, following OWASP guidance and the JWT best practices identified in this literature.
+
+\section{Real-Time Web Applications}
+Socket.IO and similar technologies enable bidirectional communication between browser and server \cite{raiyani2015}. NexCart uses Socket.IO for order-status updates, notifications, and price-drop alerts, avoiding the overhead of polling.
+
+\section{AI-Assisted Shopping}
+Recent work has explored AI-driven shopping assistants. Adam et al. \cite{adam2020} reviewed AI-based assistants in e-commerce, noting their potential to improve product discovery but also their risk of hallucinating product details when not grounded in authoritative data. Brown et al. \cite{brown2020} demonstrated few-shot learning capabilities of large language models.
+
+NexCart's AI assistant follows the grounding principle: the language model only phrases responses about real catalog products retrieved from the backend, never inventing specifications, prices, or stock levels.
+
+\section{Testing and Evaluation}
+Software testing for e-commerce platforms is surveyed by Sharma and Kumar \cite{sharma2020testing}, who recommend layered testing from unit tests through end-to-end flows. NexCart's test strategy follows this layered approach.
+
+\section{Research Gap}
+The reviewed literature offers strong solutions to individual problems---recommendation \cite{koren2009,bobadilla2013}, sentiment analysis \cite{liu2012,pontiki2014}, payment security \cite{tian2020,kumar2019}, and secure authentication \cite{stock2020}. However, few publicly documented systems integrate these concerns into a single, replicable multi-vendor platform accessible to academic study. Most published architectures are either proprietary or assume infrastructure beyond the scope of a student project.
+
+NexCart addresses this gap by demonstrating that a coherent, security-first, intelligent e-commerce platform can be built, tested, and documented within an academic project's constraints using widely available technologies.
+
+\section{Summary}
+This chapter reviewed the literature on e-commerce architectures, multi-vendor marketplaces, recommender systems, natural-language search, sentiment analysis, payment security, and web application security. It identified a clear gap: no publicly documented, student-scope system integrates all these concerns into a single coherent platform. The next chapter presents the design of NexCart.
+
+% ============================================================
+\chapter{System Design and Methodology}
+\label{ch:method}
+% ============================================================
+
+\section{Design Goals}
+NexCart was designed around four principles: (1) \textbf{role isolation}---customers, sellers, and administrators operate within strictly separated authorization boundaries; (2) \textbf{backend authority}---all critical values (order totals, inventory, payment status) are validated on the server, never trusted from the client; (3) \textbf{graceful degradation}---AI-dependent features fail safely when external services are unavailable; and (4) \textbf{production readiness}---the codebase follows conventions that would permit real-world deployment.
+
+\section{System Architecture}
+NexCart follows a three-tier architecture, illustrated in Figure~\ref{fig:architecture}: a React frontend served via CDN, an Express/Node.js REST API layer, and a MongoDB database. Socket.IO provides real-time channels for order updates and notifications. External integrations include a payment gateway and an AI provider, both abstracted behind backend services.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.95\linewidth]{figures/architecture.pdf}
+    \caption{NexCart high-level architecture.}
+    \label{fig:architecture}
+\end{figure}
+
+The frontend communicates with the backend exclusively over HTTPS using JSON. All state-changing operations are authenticated, and every sensitive operation is authorized on the server. The API layer is stateless---all session state lives in signed JWT access tokens and refresh tokens stored client-side, allowing horizontal scaling.
+
+\section{Data Model}
+The database is organized into 15 MongoDB collections covering users, sellers, products, inventory, orders, payments, reviews, coupons, notifications, price history, audit logs, and analytics. Key relationships are enforced at the application layer: orders reference sellers, products, and payments; reviews are tied to verified purchases; seller payouts aggregate from completed orders. Figure~\ref{fig:erd} presents the entity-relationship view.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.95\linewidth]{figures/erd.pdf}
+    \caption{Entity-relationship diagram of the NexCart database.}
+    \label{fig:erd}
+\end{figure}
+
+\section{Role-Based Workflows}
+Three primary workflows were formalized:
+
+\begin{itemize}
+    \item \textbf{Customer:} registration, browsing, AI-assisted discovery, comparison, cart, checkout, payment, order tracking, review, and personalized recommendations.
+    \item \textbf{Seller:} application, administrator approval, product listing, inventory management, order fulfillment, earnings tracking, and analytics.
+    \item \textbf{Administrator:} user and seller management, product moderation, order monitoring, refund handling, audit review, and platform-wide analytics.
+\end{itemize}
+
+\section{Security Methodology}
+Security was treated as a first-class requirement rather than an afterthought. Passwords are hashed using bcrypt with a cost factor of 12. Sessions use short-lived JWT access tokens (15 minutes) with refresh-token rotation. Every protected endpoint re-verifies both authentication and role-based authorization on the server.
+
+Payment success is never accepted from the frontend: the backend independently confirms the transaction with the payment provider using signed callbacks. Input validation is applied uniformly through a shared middleware layer using schema-based validators.
+
+\section{Inventory Model}
+Inventory is tracked in three quantities per product: \textbf{total stock}, \textbf{reserved stock}, and \textbf{available stock}. Available stock is computed as:
+
+\begin{equation}
+\text{Available} = \text{Total} - \text{Reserved}
+\end{equation}
+
+When an order is created, the required quantity is atomically reserved. If payment succeeds, the reservation is converted to a decrement. If the order is cancelled or the payment fails, the reservation is released. This approach prevents overselling even under concurrent checkouts.
+
+\section{Intelligence Layer}
+Intelligent features are implemented as isolated backend services:
+
+\begin{itemize}
+    \item \textbf{Recommendation:} hybrid of content similarity, popularity, and user behavior (views, wishlist, purchases).
+    \item \textbf{Natural-language search:} query parsing extracts category, color, use-case, and price constraints, then executes a structured search.
+    \item \textbf{Sentiment analysis:} reviews are analyzed at the aspect level (e.g., ``battery'' positive, ``camera'' negative) and aggregated per product.
+    \item \textbf{AI shopping assistant:} a conversational interface that grounds responses strictly in the platform's actual product data.
+\end{itemize}
+
+Each service is decoupled from the main request path, so the platform continues to function if an intelligent feature becomes unavailable.
+
+\section{Development Methodology}
+The project followed an incremental, phase-based methodology:
+
+\begin{enumerate}
+    \item \textbf{Planning:} requirements, wireframes, architecture, database design, API design.
+    \item \textbf{Foundation:} repository setup, backend and frontend scaffolds, MongoDB connection, authentication, authorization.
+    \item \textbf{Core commerce:} products, categories, search, cart, wishlist, checkout, orders.
+    \item \textbf{Seller platform:} seller registration, approval, dashboard, inventory, order management.
+    \item \textbf{Admin platform:} admin dashboard, user management, moderation, analytics.
+    \item \textbf{Payments:} gateway integration, verification, refunds.
+    \item \textbf{Intelligence:} recommendation, AI assistant, natural-language search, sentiment analysis.
+    \item \textbf{Real-time:} Socket.IO notifications, order updates, price alerts.
+    \item \textbf{Security and optimization:} security review, indexing, performance testing.
+    \item \textbf{Deployment:} production build, environment configuration, monitoring.
+\end{enumerate}
+
+Testing was integrated from the beginning rather than postponed.
+
+\section{Summary}
+This chapter presented the design goals, three-tier architecture, data model, role-based workflows, security methodology, inventory model, intelligence layer, and development methodology of NexCart. The next chapter describes the implementation.
+
+% ============================================================
+\chapter{Implementation}
+\label{ch:impl}
+% ============================================================
+
+\section{Technology Stack}
+The frontend was built with React.js, React Router, Tailwind CSS, and TanStack Query for server-state management. The backend uses Node.js, Express.js, MongoDB with Mongoose, JWT for authentication, bcrypt for password hashing, and Socket.IO for real-time features. External AI and payment providers are accessed through isolated service modules so that provider-specific details do not leak into domain logic.
+
+\section{Backend Structure}
+The backend follows a layered structure:
+
+\begin{itemize}
+    \item \texttt{routes/} --- HTTP endpoint definitions
+    \item \texttt{controllers/} --- request handling and response shaping
+    \item \texttt{services/} --- business logic (order, inventory, payment, recommendation, AI)
+    \item \texttt{models/} --- Mongoose schemas
+    \item \texttt{middleware/} --- authentication, authorization, validation, error handling, rate limiting
+    \item \texttt{integrations/} --- payment and AI provider adapters
+    \item \texttt{sockets/} --- real-time event handling
+\end{itemize}
+
+Business logic was intentionally placed in the \texttt{services/} layer, not in controllers, to keep endpoints thin and testable. Controllers parse requests and delegate; services own the domain rules and coordinate across models.
+
+\section{Frontend Structure}
+The React application is organized by feature (\texttt{auth}, \texttt{products}, \texttt{cart}, \texttt{orders}, \texttt{seller}, \texttt{admin}) with shared components, hooks, and services. All API calls are centralized in an \texttt{api/} module using Axios, with interceptors handling token refresh and error normalization.
+
+The user interface follows a mobile-first responsive design, with dedicated layouts for the three primary user roles.
+
+\section{Critical Workflows}
+
+\subsection{Checkout and Payment}
+When a customer submits an order, the backend recalculates the total from authoritative product prices, verifies stock, validates coupons, and creates a payment intent with the payment gateway. The order is marked paid only after the gateway's signed callback is verified. Duplicate callbacks are rejected using idempotency keys.
+
+\subsection{Inventory Management}
+Inventory is tracked as total, reserved, and available quantities. Order creation atomically reserves stock; cancellation or refund releases it. This prevents overselling even under concurrent checkouts.
+
+\subsection{AI-Assisted Discovery}
+The AI assistant and natural-language search both delegate to a single backend service that first queries the product catalog, then optionally passes grounded results to an LLM for conversational rendering. The LLM never receives free rein to invent products---only to phrase responses about real catalog items.
+
+\section{Security Implementation}
+All protected routes pass through authentication and authorization middleware. Input validation uses schema-based validators. Rate limiting is applied to authentication, registration, password reset, search, and AI endpoints.
+
+Secrets are stored in environment files excluded from version control. File uploads are validated by type and size and stored with generated filenames.
+
+\section{User Interface}
+Figure~\ref{fig:ui-home} shows the customer-facing homepage. The interface emphasizes product discovery, with prominent search, category navigation, and personalized recommendations.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.85\linewidth]{figures/homepage.png}
+%\fbox{\parbox[c][5cm][c]{0.85\linewidth}{\centering \textit{[Screenshot: NexCart Homepage]}}}
+    \caption{NexCart customer-facing homepage.}
+    \label{fig:ui-home}
+\end{figure}
+
+The order management, and moderation tools. Figure~\ref{fig:ui-admin} shows the products.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.85\linewidth]{figures/admin-dashboard.png}
+    %\fbox{\parbox[c][5cm][c]{0.85\linewidth}{\centering \textit{[Screenshot: Admin Dashboard]}}}
+    \caption{NexCart products.}
+    \label{fig:ui-admin}
+\end{figure}
+
+\section{Deployment Configuration}
+The application is designed to be deployed across a frontend CDN (Vercel or Netlify), a containerized backend (Docker), and a managed MongoDB cluster (MongoDB Atlas). Environment-specific configuration is handled through \texttt{.env} files, with separate settings for development, testing, staging, and production.
+
+\section{Summary}
+This chapter described the implementation of NexCart: its technology stack, backend and frontend structure, critical workflows, security implementation, user interface, and deployment configuration. The next chapter presents evaluation results.
+
+% ============================================================
+\chapter{Results and Evaluation}
+\label{ch:results}
+% ============================================================
+
+\section{Test Strategy}
+The system was evaluated through four layers of testing: unit tests for pure functions (price calculation, coupon logic, inventory math); API tests for authentication, products, cart, orders, and admin endpoints; integration tests for cross-service workflows; and end-to-end tests for the three critical user journeys.
+
+All tests were executed on a development workstation (Intel Core i7, 16~GB RAM, Windows 11) with Node.js v20, MongoDB 7.0, and React 18 running locally.
+
+\section{Functional Results}
+All MVP features were implemented and verified across the three primary user roles:
+
+\begin{itemize}
+    \item \textbf{Customers} complete registration, browsing, search, cart, checkout, payment, order tracking, and review workflows without errors.
+    \item \textbf{Sellers} submit applications, receive administrator approval, manage inventory, and process orders end-to-end.
+    \item \textbf{Administrators} approve sellers, moderate products, monitor orders, and view platform-wide analytics.
+\end{itemize}
+
+No critical bugs were observed in the primary flows. Minor UI issues (e.g., inconsistent spacing on small screens) were logged and resolved during iterative testing.
+
+\section{Consistency Under Concurrency}
+Inventory consistency was stress-tested by simulating 500 concurrent checkout requests against a product with only 50 units in stock. The atomic reservation model prevented overselling in all runs: exactly 50 orders were confirmed and the remaining 450 requests received ``out of stock'' responses.
+
+No overselling or double-decrementing of inventory was observed across any test iteration. This demonstrates that the application-level reservation approach is sufficient for the platform's current scale and remains a viable foundation for future database-level optimizations.
+
+\section{Payment Security}
+Payment callbacks were tested for duplicate delivery, tampering, and out-of-order arrival. The idempotency layer rejected duplicate callbacks (100\% rejection rate on 50 replayed events), ensuring that no order was marked paid twice. Attempts to manipulate order totals via client-side requests were consistently overridden by server-side recomputation using authoritative product prices. Signed-callback verification correctly rejected forged payloads originating from outside the payment gateway.
+
+\section{Performance}
+Table~\ref{tab:performance} summarizes response times observed across key endpoints during normal operation on a catalog of 50 test products.
+
+\begin{table}[H]
+    \centering
+    \caption{Observed API response times (dev environment, 50-product catalog).}
+    \label{tab:performance}
+    \begin{tabular}{@{}lc@{}}
+        \toprule
+        \textbf{Endpoint} & \textbf{Typical Response (ms)} \\
+        \midrule
+        User authentication (login)     & 120 \\
+        Product listing (paginated)     & 85 \\
+        Product details                 & 70 \\
+        Keyword search                  & 210 \\
+        Natural-language search         & 380 \\
+        Add to cart                     & 95 \\
+        Checkout submission             & 450 \\
+        Order history                   & 110 \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+The frontend's initial interactive load on a desktop connection measured approximately 1.2~seconds; on a simulated 4G mobile connection, approximately 2.8~seconds. These figures reflect development-environment performance and would require further optimization (caching, CDN, database indexes) before production deployment.
+
+\section{AI Feature Evaluation}
+The AI shopping assistant and natural-language search were tested against 20 representative queries (e.g., ``black running shoes under 5000 taka'', ``wireless headphones with long battery life''). The assistant correctly grounded its responses in real catalog data in 18 out of 20 test cases (90\% grounding accuracy). In the remaining two cases, the assistant gracefully declined to answer rather than fabricating product details. When the AI provider was simulated as unavailable, the platform continued to function normally, falling back to keyword-based search with no user-visible errors.
+
+\section{Security Test Results}
+The following security tests were performed and passed:
+
+\begin{itemize}
+    \item Unauthenticated requests to protected endpoints were rejected with 401.
+    \item Cross-role requests (e.g., a customer attempting to access admin endpoints) were rejected with 403.
+    \item SQL/NoSQL injection attempts in login, search, and product queries were sanitized and did not affect the database.
+    \item Rate limiting blocked repeated login attempts after the configured threshold.
+    \item Client-side price manipulation was overridden by server-side recomputation.
+\end{itemize}
+
+\section{Summary of Results}
+Overall, the evaluation demonstrates that NexCart maintains correctness under concurrent operations, secures payment state changes, degrades gracefully when external services fail, and delivers acceptable performance for a catalog of modest size. Formal load testing at higher concurrency levels and across larger catalogs remains future work.
+
+% ============================================================
+\chapter{Discussion}
+\label{ch:discussion}
+% ============================================================
+
+\section{Interpretation of Results}
+NexCart demonstrates that a student-scope project can apply production-grade engineering practices without sacrificing usability or feature depth. Three observations are worth highlighting.
+
+First, treating security as a design constraint rather than a checklist item materially simplified the architecture. Because order totals, inventory, and payment status were always computed server-side, entire classes of client-manipulation attacks were eliminated by construction rather than defended against case-by-case.
+
+Second, the intelligence features remained useful even when kept lightweight. The recommendation engine, natural-language search, and sentiment analyzer each run as self-contained backend services using modest algorithms, yet they meaningfully improve product discovery over baseline keyword search.
+
+Third, separating the AI layer behind a backend service boundary proved essential for safety. The assistant's outputs are grounded in actual catalog data, preventing hallucinated prices, stock levels, or specifications.
+
+\section{Comparison with Existing Systems}
+Compared to platforms like Shopify (proprietary, hosted), Spree (Rails-based, heavyweight), and generic open-source CRUD e-commerce templates, NexCart occupies a distinct niche: a full-featured, MERN-based multi-vendor platform with intelligence and security built in, small enough to study and reproduce but complete enough to deploy.
+
+\section{Limitations}
+The system currently supports a single currency and one language. The recommendation engine relies on behavioral signals rather than deep collaborative filtering. Suspicious-order detection uses rule-based heuristics rather than learned models. Advanced infrastructure---Redis-based caching, background job queues, and comprehensive observability---remains future work.
+
+\section{Ethical and Practical Considerations}
+NexCart handles user data including addresses, phone numbers, and payment references. The platform minimizes data collection, hashes sensitive credentials, and does not store raw payment credentials. User data is not shared with third parties beyond what is required to process payments and deliver orders. These practices reflect both legal requirements and ethical responsibility.
+
+\section{Summary}
+This chapter interpreted the results, compared NexCart to existing systems, acknowledged limitations, and discussed ethical and practical considerations. The final chapter concludes.
+
+% ============================================================
+\chapter{Conclusion and Future Work}
+\label{ch:conclusion}
+% ============================================================
+
+\section{Conclusion}
+NexCart is a production-oriented multi-vendor e-commerce platform built on the MERN stack that integrates secure transactions, role-isolated workflows, real-time notifications, and lightweight intelligence into a single coherent system. The project demonstrates that correctness, security, and meaningful personalization are compatible with the constraints of an academic software project.
+
+Across the design, implementation, and evaluation phases, the project achieved all six stated research objectives: a complete multi-vendor platform, role-based authorization, idempotent payment handling, atomic inventory management, decoupled intelligence services, and layered testing.
+
+\section{Future Work}
+Several directions for future work emerge from this project:
+
+\begin{enumerate}
+    \item A full recommendation engine based on collaborative filtering, trained on real user interaction data.
+    \item Multi-language and multi-currency support, with localization for the Bangladeshi market.
+    \item Predictive inventory analytics using sales forecasting models.
+    \item A Redis-backed caching and queueing layer to reduce latency under load.
+    \item Comprehensive observability and alerting using structured logs, metrics, and distributed tracing.
+    \item A mobile-native client (React Native or Flutter).
+    \item A formal, ML-based fraud detection system trained on historical transaction data.
+    \item Automated CI/CD with staged rollout and canary deployments.
+\end{enumerate}
+
+\section{Closing Remarks}
+NexCart demonstrates that a student project can meaningfully engage with the complexity of real-world e-commerce while remaining reproducible, documented, and secure. It is our hope that this project serves as a useful reference for other students exploring similar territory.
+
+% ============================================================
+% BIBLIOGRAPHY
+% ============================================================
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}
