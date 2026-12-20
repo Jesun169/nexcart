@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Sparkles, Bot, ShoppingBag, Heart, Star, ArrowRight, ShieldCheck, Cpu, Shirt, Home as HomeIcon, Activity, Zap, Scale } from 'lucide-react';
+import { Sparkles, Bot, ShoppingBag, Heart, Star, ArrowRight, Scale, Zap } from 'lucide-react';
 import { api } from '../services/api';
 import { useCart } from '../context/CartContext';
 import { useWishlist } from '../context/WishlistContext';
@@ -14,34 +14,32 @@ export const Home = () => {
 
   const [products, setProducts] = useState([]);
   const [recommendations, setRecommendations] = useState([]);
+  const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
   const [compareItems, setCompareItems] = useState([]);
 
   useEffect(() => {
     Promise.all([
       api.getProducts(),
-      api.getRecommendations()
-    ]).then(([prodRes, recRes]) => {
-      if (prodRes.success) setProducts(prodRes.data || []);
-      if (recRes.success) setRecommendations(recRes.data || []);
-    }).catch(console.error)
+      api.getRecommendations(),
+      api.getCategories(),
+    ])
+      .then(([prodRes, recRes, catRes]) => {
+        if (prodRes.success) setProducts(prodRes.data || []);
+        if (recRes.success) setRecommendations(recRes.data || []);
+        if (catRes.success) setCategories(catRes.data || []);
+      })
+      .catch(console.error)
       .finally(() => setLoading(false));
   }, []);
 
-  const categories = [
-    { name: 'Electronics & Gadgets', icon: Cpu, count: 1240, color: 'from-cyan-500/20 to-blue-500/20 text-cyan-400 border-cyan-500/30' },
-    { name: 'Fashion & Apparel', icon: Shirt, count: 3850, color: 'from-rose-500/20 to-pink-500/20 text-rose-400 border-rose-500/30' },
-    { name: 'Home & Kitchen', icon: HomeIcon, count: 940, color: 'from-emerald-500/20 to-teal-500/20 text-emerald-400 border-emerald-500/30' },
-    { name: 'Sports & Fitness', icon: Activity, count: 1120, color: 'from-amber-500/20 to-orange-500/20 text-amber-400 border-amber-500/30' }
-  ];
-
   const handleToggleCompare = (product) => {
     const id = product.id || product._id;
-    if (compareItems.some(item => (item.id || item._id) === id)) {
-      setCompareItems(compareItems.filter(item => (item.id || item._id) !== id));
+    if (compareItems.some((item) => (item.id || item._id) === id)) {
+      setCompareItems(compareItems.filter((item) => (item.id || item._id) !== id));
     } else {
       if (compareItems.length >= 3) {
-        alert("You can compare up to 3 products at a time.");
+        alert('You can compare up to 3 products at a time.');
         return;
       }
       setCompareItems([...compareItems, product]);
@@ -52,11 +50,28 @@ export const Home = () => {
   const openCompare = () => window.dispatchEvent(new CustomEvent('open-compare'));
   const goToProduct = (product) => navigate(`/product/${product.id || product._id}`);
   const goToShop = () => navigate('/shop');
+  const goToCategory = (category) =>
+    navigate(`/shop?category=${encodeURIComponent(category)}`);
+
+  // Category color presets (cycling)
+  const categoryStyles = [
+    'from-cyan-500/20 to-blue-500/20 text-cyan-400 border-cyan-500/30',
+    'from-rose-500/20 to-pink-500/20 text-rose-400 border-rose-500/30',
+    'from-emerald-500/20 to-teal-500/20 text-emerald-400 border-emerald-500/30',
+    'from-amber-500/20 to-orange-500/20 text-amber-400 border-amber-500/30',
+    'from-violet-500/20 to-purple-500/20 text-violet-400 border-violet-500/30',
+  ];
+
+  // Count products per category
+  const categoryCounts = products.reduce((acc, p) => {
+    acc[p.category] = (acc[p.category] || 0) + 1;
+    return acc;
+  }, {});
 
   return (
     <div className="space-y-16 pb-12">
 
-      {/* Hero Banner with Parallax + Glassmorphism */}
+      {/* Hero */}
       <ParallaxHero
         className="rounded-3xl border border-cyan-500/30 glass-panel shadow-2xl"
         background={
@@ -89,10 +104,10 @@ export const Home = () => {
               </div>
               <div className="flex flex-wrap gap-2">
                 {[
-                  "Black running shoes under 5000 tk",
-                  "Laptop with 36GB RAM for video editing",
-                  "Flagship titanium smartphone",
-                  "Espresso machine under 40000 tk"
+                  'Black running shoes under 5000 tk',
+                  'Laptop with 36GB RAM for video editing',
+                  'Flagship titanium smartphone',
+                  'Espresso machine under 40000 tk',
                 ].map((prompt, i) => (
                   <button
                     key={i}
@@ -129,7 +144,9 @@ export const Home = () => {
         <div className="fixed bottom-6 right-6 z-40 glass-panel border border-cyan-500/40 p-4 rounded-2xl shadow-2xl flex items-center gap-4">
           <div className="flex items-center gap-2">
             <Scale className="w-5 h-5 text-cyan-400" />
-            <span className="text-xs font-bold text-slate-100">{compareItems.length} Products Ready to Compare</span>
+            <span className="text-xs font-bold text-slate-100">
+              {compareItems.length} Products Ready to Compare
+            </span>
           </div>
           <button
             onClick={openCompare}
@@ -146,7 +163,7 @@ export const Home = () => {
         </div>
       )}
 
-      {/* Categories Grid */}
+      {/* Categories Grid — dynamic from backend */}
       <section className="space-y-6">
         <div className="flex items-center justify-between" data-reveal>
           <div>
@@ -158,28 +175,32 @@ export const Home = () => {
           </button>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6" data-reveal-stagger>
-          {categories.map((cat, idx) => {
-            const Icon = cat.icon;
-            return (
+        {loading ? (
+          <div className="text-xs text-slate-400 py-8 text-center">Loading categories...</div>
+        ) : categories.length === 0 ? (
+          <div className="text-xs text-slate-400 py-8 text-center">No categories yet.</div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6" data-reveal-stagger>
+            {categories.map((cat, idx) => (
               <div
-                key={idx}
-                onClick={goToShop}
-                className={`glass-card p-6 rounded-2xl border cursor-pointer flex items-center gap-4 transition-all hover:scale-[1.02] bg-gradient-to-br ${cat.color}`}
+                key={cat}
+                onClick={() => goToCategory(cat)}
+                className={`glass-card p-6 rounded-2xl border cursor-pointer flex items-center gap-4 transition-all hover:scale-[1.02] bg-gradient-to-br ${categoryStyles[idx % categoryStyles.length]
+                  }`}
               >
                 <div className="w-12 h-12 rounded-xl bg-slate-950/60 flex items-center justify-center border border-white/10 shadow-lg">
-                  <Icon className="w-6 h-6" />
+                  <Sparkles className="w-6 h-6" />
                 </div>
                 <div>
-                  <h3 className="font-bold text-sm text-slate-100">{cat.name}</h3>
+                  <h3 className="font-bold text-sm text-slate-100">{cat}</h3>
                   <p className="text-xs text-slate-400 mt-0.5">
-                    <CountUp end={cat.count} suffix=" items" duration={1400} />
+                    {categoryCounts[cat] || 0} items
                   </p>
                 </div>
               </div>
-            );
-          })}
-        </div>
+            ))}
+          </div>
+        )}
       </section>
 
       {/* Recommendations */}
@@ -193,7 +214,7 @@ export const Home = () => {
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6" data-reveal-stagger>
-            {recommendations.slice(0, 4).map(prod => {
+            {recommendations.slice(0, 4).map((prod) => {
               const id = prod.id || prod._id;
               const p = { ...prod, id };
               return (
@@ -205,7 +226,7 @@ export const Home = () => {
                   onToggleWishlist={() => toggleWishlist(id)}
                   isWishlisted={isInWishlist(id)}
                   onToggleCompare={() => handleToggleCompare(p)}
-                  isCompared={compareItems.some(i => (i.id || i._id) === id)}
+                  isCompared={compareItems.some((i) => (i.id || i._id) === id)}
                 />
               );
             })}
@@ -226,7 +247,7 @@ export const Home = () => {
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6" data-reveal-stagger>
-          {products.slice(0, 6).map(prod => {
+          {products.slice(0, 6).map((prod) => {
             const id = prod.id || prod._id;
             const p = { ...prod, id };
             return (
@@ -238,19 +259,26 @@ export const Home = () => {
                 onToggleWishlist={() => toggleWishlist(id)}
                 isWishlisted={isInWishlist(id)}
                 onToggleCompare={() => handleToggleCompare(p)}
-                isCompared={compareItems.some(i => (i.id || i._id) === id)}
+                isCompared={compareItems.some((i) => (i.id || i._id) === id)}
               />
             );
           })}
         </div>
       </section>
-
     </div>
   );
 };
 
-/* ProductCard — unchanged from your original */
-export const ProductCard = ({ product, onSelect, onAddToCart, onToggleWishlist, isWishlisted, onToggleCompare, isCompared }) => {
+/* ProductCard — unchanged */
+export const ProductCard = ({
+  product,
+  onSelect,
+  onAddToCart,
+  onToggleWishlist,
+  isWishlisted,
+  onToggleCompare,
+  isCompared,
+}) => {
   return (
     <div className="glass-card rounded-2xl border border-slate-800/80 overflow-hidden flex flex-col justify-between group">
       <div className="relative">
@@ -295,9 +323,13 @@ export const ProductCard = ({ product, onSelect, onAddToCart, onToggleWishlist, 
         <div className="space-y-3 pt-2 border-t border-slate-800/80">
           <div className="flex items-center justify-between">
             <div>
-              <span className="text-lg font-black text-cyan-400">৳{product.price?.toLocaleString()}</span>
+              <span className="text-lg font-black text-cyan-400">
+                ৳{product.price?.toLocaleString()}
+              </span>
               {product.originalPrice > product.price && (
-                <span className="ml-2 text-xs text-slate-500 line-through">৳{product.originalPrice?.toLocaleString()}</span>
+                <span className="ml-2 text-xs text-slate-500 line-through">
+                  ৳{product.originalPrice?.toLocaleString()}
+                </span>
               )}
             </div>
             <label className="flex items-center gap-1 text-[11px] text-slate-400 cursor-pointer">

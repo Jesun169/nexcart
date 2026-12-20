@@ -1,144 +1,96 @@
-import React, { useState, useEffect } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
-import { SlidersHorizontal, Sparkles, X } from 'lucide-react';
+import React, { useState, useEffect, useMemo } from 'react';
+import { Search, Filter, Star, ShoppingBag } from 'lucide-react';
 import { api } from '../services/api';
-import { ProductCard } from './Home';
 import { useCart } from '../context/CartContext';
-import { useWishlist } from '../context/WishlistContext';
 
-export const Shop = () => {
-  const navigate = useNavigate();
-  const [searchParams, setSearchParams] = useSearchParams();
+export const Shop = ({ onSelectProduct }) => {
   const { addToCart } = useCart();
-  const { toggleWishlist, isInWishlist } = useWishlist();
 
-  const searchQuery = searchParams.get('q') || '';
+  const params = new URLSearchParams(window.location.search);
+  const initialCategory = params.get('category') || 'All Categories';
+  const initialQuery = params.get('q') || '';
+  const initialSort = params.get('sort') || 'newest';
 
   const [products, setProducts] = useState([]);
-  const [selectedCategory, setSelectedCategory] = useState('');
-  const [maxPrice, setMaxPrice] = useState(300000);
+  const [categories, setCategories] = useState([]);
+  const [selectedCategory, setSelectedCategory] = useState(initialCategory);
+  const [search, setSearch] = useState(initialQuery);
+  const [sort, setSort] = useState(initialSort);
+  const [maxBudget, setMaxBudget] = useState(300000);
   const [minRating, setMinRating] = useState(0);
-  const [sortBy, setSortBy] = useState('newest');
-  const [nlpMeta, setNlpMeta] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [compareItems, setCompareItems] = useState([]);
-
-  const fetchCatalog = () => {
-    setLoading(true);
-    const params = {};
-    if (selectedCategory) params.category = selectedCategory;
-    if (maxPrice < 300000) params.maxPrice = maxPrice;
-    if (minRating > 0) params.rating = minRating;
-    if (sortBy) params.sort = sortBy;
-    if (searchQuery) params.nlp = searchQuery;
-
-    api.getProducts(params)
-      .then(res => {
-        if (res.success) {
-          setProducts(res.data || []);
-          setNlpMeta(res.nlpMeta);
-        }
-      })
-      .finally(() => setLoading(false));
-  };
 
   useEffect(() => {
-    fetchCatalog();
-  }, [selectedCategory, maxPrice, minRating, sortBy, searchQuery]);
+    api
+      .getCategories()
+      .then((res) => {
+        if (res.success) setCategories(res.data || []);
+      })
+      .catch(() => setCategories([]));
+  }, []);
 
-  const categories = [
-    'All Categories',
-    'Electronics & Gadgets',
-    'Fashion & Apparel',
-    'Home & Kitchen',
-    'Sports & Fitness'
-  ];
-
-  const handleToggleCompare = (product) => {
-    const id = product.id || product._id;
-    if (compareItems.some(item => (item.id || item._id) === id)) {
-      setCompareItems(compareItems.filter(item => (item.id || item._id) !== id));
-    } else {
-      if (compareItems.length >= 3) {
-        alert("You can compare up to 3 products at a time.");
-        return;
-      }
-      setCompareItems([...compareItems, product]);
+  useEffect(() => {
+    setLoading(true);
+    const query = { sort };
+    if (selectedCategory && selectedCategory !== 'All Categories') {
+      query.category = selectedCategory;
     }
-  };
+    if (search.trim()) query.search = search.trim();
+    if (maxBudget < 300000) query.maxPrice = maxBudget;
+    if (minRating > 0) query.minRating = minRating;
 
-  const clearSearch = () => {
-    searchParams.delete('q');
-    setSearchParams(searchParams);
-  };
+    api
+      .getProducts(query)
+      .then((res) => {
+        if (res.success) setProducts(res.data || []);
+        else setProducts([]);
+      })
+      .catch(() => setProducts([]))
+      .finally(() => setLoading(false));
+  }, [selectedCategory, search, sort, maxBudget, minRating]);
 
-  const goToProduct = (product) => navigate(`/product/${product.id || product._id}`);
+  const allCategories = useMemo(
+    () => ['All Categories', ...categories],
+    [categories]
+  );
+
+  const reset = () => {
+    setSelectedCategory('All Categories');
+    setSearch('');
+    setSort('newest');
+    setMaxBudget(300000);
+    setMinRating(0);
+  };
 
   return (
-    <div className="space-y-8 pb-12">
-
-      <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 glass-panel p-6 rounded-2xl border-slate-800">
-        <div>
-          <h1 className="text-3xl font-black text-slate-100 tracking-tight">Marketplace Catalog</h1>
-          <p className="text-xs text-slate-400 mt-1">Browse verified products across all authenticated sellers</p>
-        </div>
-
-        <div className="flex items-center gap-3">
-          <label className="text-xs text-slate-400 font-semibold">Sort By:</label>
-          <select
-            value={sortBy}
-            onChange={(e) => setSortBy(e.target.value)}
-            className="glass-input px-3 py-2 rounded-xl text-xs font-semibold focus:border-cyan-400"
-          >
-            <option value="newest" className="bg-slate-900">Newest Arrivals</option>
-            <option value="price-low" className="bg-slate-900">Price: Low to High</option>
-            <option value="price-high" className="bg-slate-900">Price: High to Low</option>
-            <option value="rating" className="bg-slate-900">Highest Rated</option>
-          </select>
-        </div>
-      </div>
-
-      {nlpMeta && searchQuery && (
-        <div className="glass-card p-4 rounded-xl border border-cyan-500/40 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3 text-xs">
-            <Sparkles className="w-5 h-5 text-cyan-400" />
-            <div>
-              <div className="font-bold text-slate-200">Natural Language Filter Applied: "{searchQuery}"</div>
-              <div className="text-[11px] text-slate-400">
-                Extracted Constraints: {JSON.stringify(nlpMeta.extractedFilters || {})}
-              </div>
-            </div>
-          </div>
-          <button onClick={clearSearch} className="p-1 rounded-lg hover:bg-slate-800 text-slate-400">
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-      )}
-
-      <div className="grid grid-cols-1 lg:grid-cols-4 gap-8">
-        <aside className="glass-card p-6 rounded-2xl border-slate-800/80 space-y-6 h-fit">
-          <div className="flex items-center justify-between pb-4 border-b border-slate-800">
-            <div className="font-bold text-slate-200 text-sm flex items-center gap-2">
-              <SlidersHorizontal className="w-4 h-4 text-cyan-400" /> Catalog Filters
-            </div>
+    <div className="grid grid-cols-1 lg:grid-cols-4 gap-8 pb-16">
+      {/* Sidebar */}
+      <aside className="space-y-6">
+        <div className="glass-panel p-5 rounded-2xl border border-slate-800 space-y-4">
+          <div className="flex items-center justify-between">
+            <h3 className="font-bold text-slate-100 text-sm flex items-center gap-2">
+              <Filter className="w-4 h-4 text-cyan-400" /> Catalog Filters
+            </h3>
             <button
-              onClick={() => { setSelectedCategory(''); setMaxPrice(300000); setMinRating(0); clearSearch(); }}
-              className="text-[11px] text-cyan-400 hover:text-cyan-300 font-semibold"
+              onClick={reset}
+              className="text-[11px] text-cyan-400 font-semibold hover:underline"
             >
               Reset
             </button>
           </div>
 
-          <div>
-            <div className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-3">Category</div>
+          <div className="space-y-2">
+            <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+              Category
+            </div>
             <div className="space-y-1">
-              {categories.map((cat) => (
+              {allCategories.map((cat) => (
                 <button
                   key={cat}
-                  onClick={() => setSelectedCategory(cat === 'All Categories' ? '' : cat)}
-                  className={`w-full text-left px-3 py-2 rounded-xl text-xs transition-all ${(selectedCategory === cat || (!selectedCategory && cat === 'All Categories'))
-                      ? 'bg-cyan-500/20 text-cyan-300 font-bold border border-cyan-500/30'
-                      : 'hover:bg-slate-800/60 text-slate-400'
+                  onClick={() => setSelectedCategory(cat)}
+                  className={`w-full text-left px-3 py-2 rounded-lg text-xs font-semibold transition-all ${selectedCategory === cat
+                    ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
+                    : 'text-slate-400 hover:bg-slate-800/60'
                     }`}
                 >
                   {cat}
@@ -147,32 +99,34 @@ export const Shop = () => {
             </div>
           </div>
 
-          <div className="border-t border-slate-800 pt-4">
-            <div className="flex justify-between items-center text-xs font-bold text-slate-400 mb-2">
-              <span>Max Budget:</span>
-              <span className="text-cyan-400">৳{maxPrice.toLocaleString()}</span>
+          <div className="space-y-2">
+            <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-slate-500">
+              <span>Max Budget</span>
+              <span className="text-cyan-400">৳{maxBudget.toLocaleString()}</span>
             </div>
             <input
               type="range"
-              min="1000"
-              max="300000"
-              step="5000"
-              value={maxPrice}
-              onChange={(e) => setMaxPrice(Number(e.target.value))}
-              className="w-full accent-cyan-500 bg-slate-800 rounded-lg cursor-pointer"
+              min={0}
+              max={300000}
+              step={1000}
+              value={maxBudget}
+              onChange={(e) => setMaxBudget(Number(e.target.value))}
+              className="w-full accent-cyan-500"
             />
           </div>
 
-          <div className="border-t border-slate-800 pt-4">
-            <div className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-3">Minimum Rating</div>
-            <div className="flex gap-2">
-              {[0, 4.0, 4.5, 4.8].map((r) => (
+          <div className="space-y-2">
+            <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+              Minimum Rating
+            </div>
+            <div className="grid grid-cols-4 gap-2">
+              {[0, 4, 4.5, 4.8].map((r) => (
                 <button
                   key={r}
                   onClick={() => setMinRating(r)}
-                  className={`flex-1 py-1.5 rounded-lg text-xs font-bold border transition-all ${minRating === r
-                      ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
-                      : 'bg-slate-900 border-slate-800 text-slate-400 hover:bg-slate-800'
+                  className={`px-2 py-1.5 rounded-lg text-[11px] font-bold border transition-all ${minRating === r
+                    ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+                    : 'bg-slate-900 text-slate-400 border-slate-800'
                     }`}
                 >
                   {r === 0 ? 'All' : `${r}★+`}
@@ -180,40 +134,82 @@ export const Shop = () => {
               ))}
             </div>
           </div>
-        </aside>
+        </div>
+      </aside>
 
-        <main className="lg:col-span-3 space-y-6">
-          {loading ? (
-            <div className="text-center py-20 text-slate-400 text-xs">Loading marketplace catalog...</div>
-          ) : products.length === 0 ? (
-            <div className="glass-card p-12 text-center rounded-2xl border-slate-800">
-              <h3 className="text-lg font-bold text-slate-200">No matching products found</h3>
-              <p className="text-xs text-slate-400 mt-1 max-w-sm mx-auto">
-                Try loosening your filters, adjusting the max budget slider, or clearing the search keywords.
-              </p>
+      {/* Main */}
+      <main className="lg:col-span-3 space-y-6">
+        <div className="flex flex-col sm:flex-row gap-3">
+          <div className="relative flex-1">
+            <Search className="w-5 h-5 text-slate-400 absolute left-4 top-3 pointer-events-none" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search products..."
+              className="w-full pl-11 pr-4 py-2.5 rounded-full text-sm bg-slate-900 border border-slate-700 text-slate-100 placeholder-slate-500 focus:border-cyan-400 focus:ring-2 focus:ring-cyan-500/30 outline-none"
+            />
+          </div>
+          <select
+            value={sort}
+            onChange={(e) => setSort(e.target.value)}
+            className="px-4 py-2.5 rounded-full text-sm bg-slate-900 border border-slate-700 text-slate-100"
+          >
+            <option value="newest">Newest</option>
+            <option value="price_asc">Price: Low to High</option>
+            <option value="price_desc">Price: High to Low</option>
+            <option value="rating">Top Rated</option>
+          </select>
+        </div>
+
+        {loading ? (
+          <div className="text-center py-16 text-xs text-slate-400">Loading products...</div>
+        ) : products.length === 0 ? (
+          <div className="glass-card p-12 text-center rounded-2xl border border-slate-800">
+            <div className="font-bold text-slate-200 text-sm mb-1">No matching products found</div>
+            <div className="text-[11px] text-slate-400">
+              Try loosening your filters, adjusting the max budget slider, or clearing the search keywords.
             </div>
-          ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6" data-reveal-stagger>
-              {products.map((prod) => {
-                const id = prod.id || prod._id;
-                const p = { ...prod, id };
-                return (
-                  <ProductCard
-                    key={id}
-                    product={p}
-                    onSelect={() => goToProduct(p)}
-                    onAddToCart={() => addToCart(p)}
-                    onToggleWishlist={() => toggleWishlist(id)}
-                    isWishlisted={isInWishlist(id)}
-                    onToggleCompare={() => handleToggleCompare(p)}
-                    isCompared={compareItems.some(i => (i.id || i._id) === id)}
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+            {products.map((product) => {
+              const id = product._id || product.id;
+              return (
+                <div
+                  key={id}
+                  className="glass-card rounded-2xl border border-slate-800 overflow-hidden cursor-pointer hover:border-cyan-500/40 transition-all"
+                >
+                  <img
+                    src={product.images?.[0]}
+                    alt={product.name}
+                    onClick={() => onSelectProduct?.(product)}
+                    className="w-full h-40 object-cover"
                   />
-                );
-              })}
-            </div>
-          )}
-        </main>
-      </div>
+                  <div className="p-3 space-y-1">
+                    <div className="font-bold text-slate-100 text-xs truncate">{product.name}</div>
+                    <div className="text-[11px] text-slate-400 truncate">{product.sellerName}</div>
+                    <div className="flex items-center justify-between pt-1">
+                      <div className="font-black text-cyan-400 text-sm">
+                        ৳{product.price?.toLocaleString()}
+                      </div>
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          addToCart(product);
+                        }}
+                        className="p-2 rounded-lg bg-cyan-500/20 text-cyan-400 hover:bg-cyan-500/30"
+                      >
+                        <ShoppingBag className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </main>
     </div>
   );
 };

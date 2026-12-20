@@ -2,7 +2,6 @@ const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api/
 
 let tokenGetter = null;
 
-// Call this once inside a component that has access to Clerk's getToken
 export const setTokenGetter = (fn) => {
   tokenGetter = fn;
 };
@@ -32,7 +31,7 @@ const request = async (path, options = {}) => {
 };
 
 export const api = {
-  // Auth & User Application
+  /* ── Auth & User ── */
   getProfile: () => request('/auth/profile'),
 
   requestSellerStatus: (storeName, description) =>
@@ -41,11 +40,13 @@ export const api = {
       body: JSON.stringify({ storeName, description }),
     }),
 
-  // Products
+  /* ── Products ── */
   getProducts: (params = {}) => {
     const queryString = new URLSearchParams(params).toString();
     return request(`/products?${queryString}`);
   },
+
+  getCategories: () => request('/categories'),
 
   getProductById: (id) => request(`/products/${id}`),
 
@@ -64,7 +65,7 @@ export const api = {
   deleteProduct: (id) =>
     request(`/products/${id}`, { method: 'DELETE' }),
 
-  // Orders
+  /* ── Orders ── */
   createOrder: (orderData) =>
     request('/orders', {
       method: 'POST',
@@ -81,11 +82,11 @@ export const api = {
       body: JSON.stringify({ status, note }),
     }),
 
-  // Seller
+  /* ── Seller ── */
   getSellerDashboard: () => request('/sellers/dashboard'),
   getSellerInventory: () => request('/sellers/inventory'),
 
-  // Admin
+  /* ── Admin ── */
   getAdminOverview: () => request('/admin/overview'),
   getUsers: () => request('/admin/users'),
 
@@ -103,7 +104,7 @@ export const api = {
 
   getAuditLogs: () => request('/admin/audit-logs'),
 
-  // Reviews
+  /* ── Reviews ── */
   addReview: (reviewData) =>
     request('/reviews', {
       method: 'POST',
@@ -112,7 +113,7 @@ export const api = {
 
   getProductReviews: (productId) => request(`/reviews/product/${productId}`),
 
-  // AI & Recommendations
+  /* ── AI & Recommendations ── */
   queryAi: (query) =>
     request('/ai/query', {
       method: 'POST',
