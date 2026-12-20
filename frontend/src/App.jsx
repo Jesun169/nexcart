@@ -11,7 +11,6 @@ import { ScrollProgress } from './components/ScrollProgress';
 import { BackToTop } from './components/BackToTop';
 import { AiAssistantModal } from './components/AiAssistantModal';
 import { ComparisonModal } from './components/ComparisonModal';
-import { AuthModal } from './pages/AuthModal';
 import { useReveal } from './hooks/useReveal';
 
 import { Home } from './pages/Home';
@@ -81,20 +80,16 @@ const MainApp = () => {
   useReveal();
 
   const [isAiOpen, setIsAiOpen] = useState(false);
-  const [isAuthOpen, setIsAuthOpen] = useState(false);
   const [isCompareOpen, setIsCompareOpen] = useState(false);
   const [compareItems, setCompareItems] = useState([]);
 
   useEffect(() => {
     const onAi = () => setIsAiOpen(true);
-    const onAuth = () => setIsAuthOpen(true);
     const onCompare = () => setIsCompareOpen(true);
     window.addEventListener('open-ai', onAi);
-    window.addEventListener('open-auth', onAuth);
     window.addEventListener('open-compare', onCompare);
     return () => {
       window.removeEventListener('open-ai', onAi);
-      window.removeEventListener('open-auth', onAuth);
       window.removeEventListener('open-compare', onCompare);
     };
   }, []);
@@ -134,10 +129,6 @@ const MainApp = () => {
         isOpen={isCompareOpen}
         onClose={() => setIsCompareOpen(false)}
         items={compareItems}
-      />
-      <AuthModal
-        isOpen={isAuthOpen}
-        onClose={() => setIsAuthOpen(false)}
       />
     </div>
   );

@@ -1,196 +1,125 @@
-const API_BASE_URL = 'http://localhost:5000/api/v1';
+const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1';
 
-const getHeaders = () => {
-  const token = localStorage.getItem('nexcart_token');
+let tokenGetter = null;
+
+// Call this once inside a component that has access to Clerk's getToken
+export const setTokenGetter = (fn) => {
+  tokenGetter = fn;
+};
+
+const getHeaders = async () => {
+  let token = null;
+  if (tokenGetter) {
+    try {
+      token = await tokenGetter();
+    } catch {
+      token = null;
+    }
+  }
   return {
     'Content-Type': 'application/json',
-    ...(token ? { Authorization: `Bearer ${token}` } : {})
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
   };
+};
+
+const request = async (path, options = {}) => {
+  const headers = await getHeaders();
+  const res = await fetch(`${API_BASE_URL}${path}`, {
+    ...options,
+    headers: { ...headers, ...(options.headers || {}) },
+  });
+  return res.json();
 };
 
 export const api = {
   // Auth & User Application
-  login: async (email, password) => {
-    const res = await fetch(`${API_BASE_URL}/auth/login`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, password })
-    });
-    return res.json();
-  },
+  getProfile: () => request('/auth/profile'),
 
-  register: async (userData) => {
-    const res = await fetch(`${API_BASE_URL}/auth/register`, {
+  requestSellerStatus: (storeName, description) =>
+    request('/users/request-seller', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(userData)
-    });
-    return res.json();
-  },
-
-  getProfile: async () => {
-    const res = await fetch(`${API_BASE_URL}/auth/profile`, { headers: getHeaders() });
-    return res.json();
-  },
-
-  requestSellerStatus: async (storeName, description) => {
-    const res = await fetch(`${API_BASE_URL}/users/request-seller`, {
-      method: 'POST',
-      headers: getHeaders(),
-      body: JSON.stringify({ storeName, description })
-    });
-    return res.json();
-  },
+      body: JSON.stringify({ storeName, description }),
+    }),
 
   // Products
-  getProducts: async (params = {}) => {
+  getProducts: (params = {}) => {
     const queryString = new URLSearchParams(params).toString();
-    const res = await fetch(`${API_BASE_URL}/products?${queryString}`);
-    return res.json();
+    return request(`/products?${queryString}`);
   },
 
-  getProductById: async (id) => {
-    const res = await fetch(`${API_BASE_URL}/products/${id}`);
-    return res.json();
-  },
+  getProductById: (id) => request(`/products/${id}`),
 
-  createProduct: async (productData) => {
-    const res = await fetch(`${API_BASE_URL}/products`, {
+  createProduct: (productData) =>
+    request('/products', {
       method: 'POST',
-      headers: getHeaders(),
-      body: JSON.stringify(productData)
-    });
-    return res.json();
-  },
+      body: JSON.stringify(productData),
+    }),
 
-  updateProduct: async (id, productData) => {
-    const res = await fetch(`${API_BASE_URL}/products/${id}`, {
+  updateProduct: (id, productData) =>
+    request(`/products/${id}`, {
       method: 'PUT',
-      headers: getHeaders(),
-      body: JSON.stringify(productData)
-    });
-    return res.json();
-  },
+      body: JSON.stringify(productData),
+    }),
 
-  deleteProduct: async (id) => {
-    const res = await fetch(`${API_BASE_URL}/products/${id}`, {
-      method: 'DELETE',
-      headers: getHeaders()
-    });
-    return res.json();
-  },
+  deleteProduct: (id) =>
+    request(`/products/${id}`, { method: 'DELETE' }),
 
   // Orders
-  createOrder: async (orderData) => {
-    const res = await fetch(`${API_BASE_URL}/orders`, {
+  createOrder: (orderData) =>
+    request('/orders', {
       method: 'POST',
-      headers: getHeaders(),
-      body: JSON.stringify(orderData)
-    });
-    return res.json();
-  },
+      body: JSON.stringify(orderData),
+    }),
 
-  getUserOrders: async () => {
-    const res = await fetch(`${API_BASE_URL}/orders`, { headers: getHeaders() });
-    return res.json();
-  },
+  getUserOrders: () => request('/orders'),
 
-  getOrderById: async (id) => {
-    const res = await fetch(`${API_BASE_URL}/orders/${id}`, { headers: getHeaders() });
-    return res.json();
-  },
+  getOrderById: (id) => request(`/orders/${id}`),
 
-  updateOrderStatus: async (id, status, note) => {
-    const res = await fetch(`${API_BASE_URL}/orders/${id}/status`, {
+  updateOrderStatus: (id, status, note) =>
+    request(`/orders/${id}/status`, {
       method: 'PUT',
-      headers: getHeaders(),
-      body: JSON.stringify({ status, note })
-    });
-    return res.json();
-  },
+      body: JSON.stringify({ status, note }),
+    }),
 
   // Seller
-  getSellerDashboard: async () => {
-    const res = await fetch(`${API_BASE_URL}/sellers/dashboard`, { headers: getHeaders() });
-    return res.json();
-  },
-
-  getSellerInventory: async () => {
-    const res = await fetch(`${API_BASE_URL}/sellers/inventory`, { headers: getHeaders() });
-    return res.json();
-  },
+  getSellerDashboard: () => request('/sellers/dashboard'),
+  getSellerInventory: () => request('/sellers/inventory'),
 
   // Admin
-  getAdminOverview: async () => {
-    const res = await fetch(`${API_BASE_URL}/admin/overview`, { headers: getHeaders() });
-    return res.json();
-  },
+  getAdminOverview: () => request('/admin/overview'),
+  getUsers: () => request('/admin/users'),
 
-  getUsers: async () => {
-    const res = await fetch(`${API_BASE_URL}/admin/users`, { headers: getHeaders() });
-    return res.json();
-  },
-
-  updateUserRole: async (userId, role) => {
-    const res = await fetch(`${API_BASE_URL}/admin/users/${userId}/role`, {
+  updateUserRole: (userId, role) =>
+    request(`/admin/users/${userId}/role`, {
       method: 'PUT',
-      headers: getHeaders(),
-      body: JSON.stringify({ role })
-    });
-    return res.json();
-  },
+      body: JSON.stringify({ role }),
+    }),
 
-  approveSeller: async (sellerId, action) => {
-    const res = await fetch(`${API_BASE_URL}/admin/sellers/${sellerId}/approve`, {
+  approveSeller: (sellerId, action) =>
+    request(`/admin/sellers/${sellerId}/approve`, {
       method: 'PUT',
-      headers: getHeaders(),
-      body: JSON.stringify({ action })
-    });
-    return res.json();
-  },
+      body: JSON.stringify({ action }),
+    }),
 
-  getAuditLogs: async () => {
-    const res = await fetch(`${API_BASE_URL}/admin/audit-logs`, { headers: getHeaders() });
-    return res.json();
-  },
+  getAuditLogs: () => request('/admin/audit-logs'),
 
   // Reviews
-  addReview: async (reviewData) => {
-    const res = await fetch(`${API_BASE_URL}/reviews`, {
+  addReview: (reviewData) =>
+    request('/reviews', {
       method: 'POST',
-      headers: getHeaders(),
-      body: JSON.stringify(reviewData)
-    });
-    return res.json();
-  },
+      body: JSON.stringify(reviewData),
+    }),
 
-  getProductReviews: async (productId) => {
-    const res = await fetch(`${API_BASE_URL}/reviews/product/${productId}`);
-    return res.json();
-  },
+  getProductReviews: (productId) => request(`/reviews/product/${productId}`),
 
   // AI & Recommendations
-  queryAi: async (query) => {
-    const res = await fetch(`${API_BASE_URL}/ai/query`, {
+  queryAi: (query) =>
+    request('/ai/query', {
       method: 'POST',
-      headers: getHeaders(),
-      body: JSON.stringify({ query })
-    });
-    return res.json();
-  },
+      body: JSON.stringify({ query }),
+    }),
 
-  getRecommendations: async () => {
-    const res = await fetch(`${API_BASE_URL}/recommendations`, { headers: getHeaders() });
-    return res.json();
-  },
-
-  getNotifications: async () => {
-    const res = await fetch(`${API_BASE_URL}/notifications`, { headers: getHeaders() });
-    return res.json();
-  },
-
-  getCoupons: async () => {
-    const res = await fetch(`${API_BASE_URL}/coupons`);
-    return res.json();
-  }
+  getRecommendations: () => request('/recommendations'),
+  getNotifications: () => request('/notifications'),
+  getCoupons: () => request('/coupons'),
 };
