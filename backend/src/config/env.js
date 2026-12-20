@@ -1,29 +1,21 @@
 import dotenv from 'dotenv';
-import { z } from 'zod';
-
 dotenv.config();
 
-const envSchema = z.object({
-  NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
-  PORT: z.coerce.number().int().positive().default(5000),
-  MONGO_URI: z.string().min(1, 'MONGO_URI is required'),
-  JWT_SECRET: z
-    .string()
-    .min(32, 'JWT_SECRET must be at least 32 characters'),
-  JWT_EXPIRES_IN: z.string().default('7d'),
-  CORS_ORIGIN: z.string().default('http://localhost:5173'),
-  BCRYPT_ROUNDS: z.coerce.number().int().min(8).max(15).default(10),
-});
+const required = (key) => {
+  const v = process.env[key];
+  if (!v) throw new Error(`Missing required env var: ${key}`);
+  return v;
+};
 
-const parsed = envSchema.safeParse(process.env);
-
-if (!parsed.success) {
-  console.error('\n❌ Invalid environment configuration:\n');
-  for (const issue of parsed.error.issues) {
-    console.error(`  • ${issue.path.join('.')}: ${issue.message}`);
-  }
-  console.error('\nFix backend/.env and restart.\n');
-  process.exit(1);
-}
-
-export const env = parsed.data;
+export const env = {
+  NODE_ENV: process.env.NODE_ENV || 'development',
+  PORT: Number(process.env.PORT) || 5000,
+  MONGO_URI: required('MONGO_URI'),
+  JWT_SECRET: process.env.JWT_SECRET || '',
+  JWT_EXPIRES_IN: process.env.JWT_EXPIRES_IN || '7d',
+  CORS_ORIGIN: process.env.CORS_ORIGIN || 'http://localhost:5173',
+  BCRYPT_ROUNDS: Number(process.env.BCRYPT_ROUNDS) || 10,
+  CLERK_PUBLISHABLE_KEY: required('CLERK_PUBLISHABLE_KEY'),
+  CLERK_SECRET_KEY: required('CLERK_SECRET_KEY'),
+  CLERK_WEBHOOK_SECRET: process.env.CLERK_WEBHOOK_SECRET || '',
+};

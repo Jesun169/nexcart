@@ -1,7 +1,7 @@
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
-import { clerkMiddleware } from '@clerk/express'; // New
+import { clerkMiddleware } from '@clerk/express';
 import { env } from './config/env.js';
 import routes from './routes/index.js';
 import { apiLimiter } from './middleware/rateLimit.js';
@@ -16,11 +16,12 @@ app.use(cors({
   origin: env.CORS_ORIGIN.split(',').map((s) => s.trim()),
   credentials: true,
 }));
+
+// Webhooks must be before express.json() because they use raw body
 app.use('/api/webhooks', webhookRoutes);
-app.use(express.json({ limit: '1mb' }));
-app.use(express.urlencoded({ extended: true }));
 
 app.use(express.json({ limit: '1mb' }));
+app.use(express.urlencoded({ extended: true }));
 app.use(clerkMiddleware());
 
 app.get('/api/v1/health', (req, res) => {
