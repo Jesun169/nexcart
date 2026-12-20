@@ -1,5 +1,4 @@
 import mongoose from 'mongoose';
-import bcrypt from 'bcryptjs';
 import { env } from './config/env.js';
 import { User } from './models/User.js';
 import { Seller } from './models/Seller.js';
@@ -7,12 +6,22 @@ import { Product } from './models/Product.js';
 import { PriceHistory } from './models/PriceHistory.js';
 import { Coupon } from './models/Coupon.js';
 
+// ⚠️ Placeholder Clerk IDs for seed data.
+// Replace with real IDs from Clerk Dashboard (Users → click user → copy user_...)
+// when you want these accounts to be able to sign in.
+const SEED_CLERK_IDS = {
+    admin: 'seed_admin_001',
+    seller1: 'seed_seller_001',
+    seller2: 'seed_seller_002',
+    customer: 'seed_customer_001',
+};
+
 const seed = async () => {
     console.log('Connecting to MongoDB...');
     await mongoose.connect(env.MONGO_URI);
     console.log('✓ Connected');
 
-    // Clear existing catalog data (keeps users intact — uncomment to also clear users)
+    // Clear existing catalog data
     await Promise.all([
         Seller.deleteMany({}),
         Product.deleteMany({}),
@@ -21,18 +30,18 @@ const seed = async () => {
     console.log('✓ Cleared sellers, products, price history');
 
     // --- Users ---
-    const password = await bcrypt.hash('password123', 10);
-
+    // Clerk owns auth; no password field exists on the User schema anymore.
     const upsertUser = async (data) => {
         const existing = await User.findOne({ email: data.email });
         if (existing) {
             await User.updateOne({ email: data.email }, { $set: data });
             return User.findOne({ email: data.email });
         }
-        return User.create({ ...data, password });
+        return User.create(data);
     };
 
     const admin = await upsertUser({
+        clerkId: SEED_CLERK_IDS.admin,
         name: 'Platform Admin',
         email: 'admin@nexcart.com',
         role: 'admin',
@@ -40,6 +49,7 @@ const seed = async () => {
     });
 
     const sellerUser1 = await upsertUser({
+        clerkId: SEED_CLERK_IDS.seller1,
         name: 'Rakib Hasan',
         email: 'seller1@nexcart.com',
         role: 'seller',
@@ -48,6 +58,7 @@ const seed = async () => {
     });
 
     const sellerUser2 = await upsertUser({
+        clerkId: SEED_CLERK_IDS.seller2,
         name: 'Nusrat Jahan',
         email: 'seller2@nexcart.com',
         role: 'seller',
@@ -56,13 +67,14 @@ const seed = async () => {
     });
 
     const customer = await upsertUser({
+        clerkId: SEED_CLERK_IDS.customer,
         name: 'Sarah Rahman',
         email: 'customer@nexcart.com',
         role: 'user',
         avatar: 'https://images.unsplash.com/photo-1438761681033-6461ffad8d80?w=200',
     });
 
-    console.log('✓ Users ready (password for all: password123)');
+    console.log('✓ Users ready (Clerk-managed; no passwords seeded)');
 
     // --- Sellers ---
     const seller1 = await Seller.create({
@@ -296,12 +308,9 @@ const seed = async () => {
     console.log('✓ Coupon NEX10 seeded');
 
     console.log('\n=== SEED COMPLETE ===');
-    console.log('Login credentials (all use password123):');
-    console.log('  Admin:    admin@nexcart.com');
-    console.log('  Seller 1: seller1@nexcart.com  (TechNova Electronics)');
-    console.log('  Seller 2: seller2@nexcart.com  (Dhaka Threads Co.)');
-    console.log('  Customer: customer@nexcart.com');
-    console.log('');
+    console.log('NOTE: Seeded users have placeholder clerkIds and cannot sign in via Clerk.');
+    console.log('To enable login, create matching users in Clerk Dashboard and replace');
+    console.log('SEED_CLERK_IDS at the top of seed.js with their real user_... IDs.');
 
     await mongoose.connection.close();
     process.exit(0);
