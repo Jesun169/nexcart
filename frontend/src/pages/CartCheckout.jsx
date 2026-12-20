@@ -5,6 +5,8 @@ import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../services/api';
 
+const OBJECT_ID_RE = /^[0-9a-fA-F]{24}$/;
+
 export const CartCheckout = ({ onOrderSuccess }) => {
   const navigate = useNavigate();
   const {
@@ -45,9 +47,6 @@ export const CartCheckout = ({ onOrderSuccess }) => {
   const [processing, setProcessing] = useState(false);
   const [orderResult, setOrderResult] = useState(null);
 
-  // Normalize cart item id: cart may store _id / id / productId
-  const getProductId = (item) => item.productId || item._id || item.id;
-
   const handleApplyCoupon = (e) => {
     e.preventDefault();
     setCouponError('');
@@ -55,10 +54,14 @@ export const CartCheckout = ({ onOrderSuccess }) => {
 
     api.getCoupons().then((res) => {
       if (res.success) {
-        const found = res.data.find((c) => c.code.toUpperCase() === couponInput.toUpperCase());
+        const found = res.data.find(
+          (c) => c.code.toUpperCase() === couponInput.toUpperCase()
+        );
         if (found) {
           if (subtotal < found.minPurchase) {
-            setCouponError(`Minimum purchase requirement is ৳${found.minPurchase.toLocaleString()}`);
+            setCouponError(
+              `Minimum purchase requirement is ৳${found.minPurchase.toLocaleString()}`
+            );
           } else {
             setAppliedCoupon(found);
             setCouponInput('');
@@ -78,15 +81,23 @@ export const CartCheckout = ({ onOrderSuccess }) => {
       return;
     }
 
-    if (!shippingAddress.street || !shippingAddress.city || !shippingAddress.postalCode) {
+    if (
+      !shippingAddress.street ||
+      !shippingAddress.city ||
+      !shippingAddress.postalCode
+    ) {
       alert('Please fill in your shipping address.');
       return;
     }
 
-    // Validate that every cart item has a productId
-    const missing = cartItems.filter((item) => !getProductId(item));
-    if (missing.length > 0) {
-      alert('Some cart items are missing a product ID. Please remove them and add again.');
+    // Validate every cart item has a valid ObjectId
+    const invalid = cartItems.filter(
+      (item) => !OBJECT_ID_RE.test(String(item.productId || ''))
+    );
+    if (invalid.length > 0) {
+      alert(
+        'Your cart contains outdated items. Please remove them and add products again from the Shop page.'
+      );
       return;
     }
 
@@ -95,24 +106,13 @@ export const CartCheckout = ({ onOrderSuccess }) => {
     try {
       const payload = {
         items: cartItems.map((item) => ({
-          productId: getProductId(item),
+          productId: item.productId,
           variantName: item.variantName || 'Standard',
           quantity: item.quantity,
-          name: item.name,
-          price: item.price,
-          sellerId: item.sellerId,
-          sellerName: item.sellerName,
-          image: item.image,
         })),
         shippingAddress,
         paymentMethod,
         couponCode: appliedCoupon?.code || null,
-        customerName: user.name,
-        customerEmail: user.email,
-        subtotal,
-        discount: discountAmount,
-        shippingFee,
-        totalAmount,
       };
 
       const res = await api.createOrder(payload);
@@ -122,7 +122,6 @@ export const CartCheckout = ({ onOrderSuccess }) => {
         setStep('success');
         if (onOrderSuccess) onOrderSuccess(res.data);
       } else {
-        // Show detailed validation message if present
         let msg = res.message || 'Order creation failed.';
         if (res.error?.details?.length) {
           msg += '\n' + res.error.details.map((d) => `${d.field}: ${d.message}`).join('\n');
@@ -157,44 +156,69 @@ export const CartCheckout = ({ onOrderSuccess }) => {
   return (
     <div className="max-w-5xl mx-auto space-y-8 pb-16">
       <div className="flex items-center justify-between glass-panel p-4 rounded-2xl border-slate-800 text-xs font-bold">
-        <span className={step === 'cart' ? 'text-cyan-400 font-extrabold' : 'text-slate-400'}>1. Shopping Cart</span>
+        <span className={step === 'cart' ? 'text-cyan-400 font-extrabold' : 'text-slate-400'}>
+          1. Shopping Cart
+        </span>
         <span className="text-slate-600">→</span>
-        <span className={step === 'checkout' ? 'text-cyan-400 font-extrabold' : 'text-slate-400'}>2. Delivery & Payment</span>
+        <span className={step === 'checkout' ? 'text-cyan-400 font-extrabold' : 'text-slate-400'}>
+          2. Delivery & Payment
+        </span>
         <span className="text-slate-600">→</span>
-        <span className={step === 'success' ? 'text-emerald-400 font-extrabold' : 'text-slate-400'}>3. Order Confirmation</span>
+        <span className={step === 'success' ? 'text-emerald-400 font-extrabold' : 'text-slate-400'}>
+          3. Order Confirmation
+        </span>
       </div>
 
       {step === 'cart' && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
           <div className="lg:col-span-2 space-y-4">
-            <h2 className="text-xl font-bold text-slate-100">Review Cart Items ({cartItems.length})</h2>
+            <h2 className="text-xl font-bold text-slate-100">
+              Review Cart Items ({cartItems.length})
+            </h2>
             {cartItems.map((item, i) => (
-              <div key={i} className="glass-card p-4 rounded-2xl border-slate-800 flex items-center justify-between gap-4">
-                <img src={item.image} alt={item.name} className="w-16 h-16 rounded-xl object-cover" />
+              <div
+                key={i}
+                className="glass-card p-4 rounded-2xl border-slate-800 flex items-center justify-between gap-4"
+              >
+                <img
+                  src={item.image}
+                  alt={item.name}
+                  className="w-16 h-16 rounded-xl object-cover"
+                />
                 <div className="flex-1 min-w-0">
                   <div className="font-bold text-slate-100 text-sm truncate">{item.name}</div>
-                  <div className="text-xs text-slate-400">Variant: {item.variantName || 'Standard'}</div>
-                  <div className="text-xs font-bold text-cyan-400 mt-1">৳{item.price?.toLocaleString()}</div>
+                  <div className="text-xs text-slate-400">
+                    Variant: {item.variantName || 'Standard'}
+                  </div>
+                  <div className="text-xs font-bold text-cyan-400 mt-1">
+                    ৳{item.price?.toLocaleString()}
+                  </div>
                 </div>
 
                 <div className="flex items-center gap-3">
                   <div className="flex items-center glass-input rounded-xl border border-slate-700 text-xs">
                     <button
-                      onClick={() => updateQuantity(getProductId(item), item.variantName || 'Standard', -1)}
+                      onClick={() =>
+                        updateQuantity(item.productId, item.variantName || 'Standard', -1)
+                      }
                       className="px-2.5 py-1 text-slate-300"
                     >
                       -
                     </button>
                     <span className="px-3 py-1 font-bold text-slate-100">{item.quantity}</span>
                     <button
-                      onClick={() => updateQuantity(getProductId(item), item.variantName || 'Standard', 1)}
+                      onClick={() =>
+                        updateQuantity(item.productId, item.variantName || 'Standard', 1)
+                      }
                       className="px-2.5 py-1 text-slate-300"
                     >
                       +
                     </button>
                   </div>
                   <button
-                    onClick={() => removeFromCart(getProductId(item), item.variantName || 'Standard')}
+                    onClick={() =>
+                      removeFromCart(item.productId, item.variantName || 'Standard')
+                    }
                     className="p-2 text-slate-400 hover:text-rose-400"
                   >
                     <Trash2 className="w-4 h-4" />
@@ -226,7 +250,9 @@ export const CartCheckout = ({ onOrderSuccess }) => {
                   Apply
                 </button>
               </div>
-              {couponError && <div className="text-[11px] text-rose-400 font-semibold">{couponError}</div>}
+              {couponError && (
+                <div className="text-[11px] text-rose-400 font-semibold">{couponError}</div>
+              )}
               {appliedCoupon && (
                 <div className="text-[11px] text-emerald-400 font-bold flex items-center justify-between">
                   <span>✓ Applied: {appliedCoupon.code}</span>
@@ -244,7 +270,9 @@ export const CartCheckout = ({ onOrderSuccess }) => {
             <div className="space-y-2 text-xs border-t border-slate-800 pt-4">
               <div className="flex justify-between text-slate-400">
                 <span>Subtotal:</span>
-                <span className="font-semibold text-slate-200">৳{subtotal.toLocaleString()}</span>
+                <span className="font-semibold text-slate-200">
+                  ৳{subtotal.toLocaleString()}
+                </span>
               </div>
               {discountAmount > 0 && (
                 <div className="flex justify-between text-emerald-400 font-bold">
@@ -254,7 +282,9 @@ export const CartCheckout = ({ onOrderSuccess }) => {
               )}
               <div className="flex justify-between text-slate-400">
                 <span>Shipping Fee:</span>
-                <span className="font-semibold text-slate-200">{shippingFee === 0 ? 'FREE' : `৳${shippingFee}`}</span>
+                <span className="font-semibold text-slate-200">
+                  {shippingFee === 0 ? 'FREE' : `৳${shippingFee}`}
+                </span>
               </div>
               <div className="flex justify-between text-base font-black text-slate-100 border-t border-slate-800 pt-3">
                 <span>Total Amount:</span>
@@ -281,12 +311,16 @@ export const CartCheckout = ({ onOrderSuccess }) => {
               </h3>
               <div className="space-y-3 text-xs">
                 <div>
-                  <label className="text-slate-300 block mb-1 font-semibold">Street Address:</label>
+                  <label className="text-slate-300 block mb-1 font-semibold">
+                    Street Address:
+                  </label>
                   <input
                     type="text"
                     required
                     value={shippingAddress.street}
-                    onChange={(e) => setShippingAddress({ ...shippingAddress, street: e.target.value })}
+                    onChange={(e) =>
+                      setShippingAddress({ ...shippingAddress, street: e.target.value })
+                    }
                     placeholder="House / Road / Area"
                     className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-slate-100 placeholder-slate-500 focus:border-cyan-400 focus:ring-2 focus:ring-cyan-500/30 outline-none"
                   />
@@ -298,18 +332,27 @@ export const CartCheckout = ({ onOrderSuccess }) => {
                       type="text"
                       required
                       value={shippingAddress.city}
-                      onChange={(e) => setShippingAddress({ ...shippingAddress, city: e.target.value })}
+                      onChange={(e) =>
+                        setShippingAddress({ ...shippingAddress, city: e.target.value })
+                      }
                       placeholder="e.g. Dhaka"
                       className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-slate-100 placeholder-slate-500 focus:border-cyan-400 focus:ring-2 focus:ring-cyan-500/30 outline-none"
                     />
                   </div>
                   <div>
-                    <label className="text-slate-300 block mb-1 font-semibold">Postal Code:</label>
+                    <label className="text-slate-300 block mb-1 font-semibold">
+                      Postal Code:
+                    </label>
                     <input
                       type="text"
                       required
                       value={shippingAddress.postalCode}
-                      onChange={(e) => setShippingAddress({ ...shippingAddress, postalCode: e.target.value })}
+                      onChange={(e) =>
+                        setShippingAddress({
+                          ...shippingAddress,
+                          postalCode: e.target.value,
+                        })
+                      }
                       placeholder="e.g. 1213"
                       className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-slate-100 placeholder-slate-500 focus:border-cyan-400 focus:ring-2 focus:ring-cyan-500/30 outline-none"
                     />
@@ -349,7 +392,9 @@ export const CartCheckout = ({ onOrderSuccess }) => {
             <div className="space-y-2 text-xs">
               <div className="flex justify-between text-slate-400">
                 <span>Subtotal:</span>
-                <span className="font-semibold text-slate-200">৳{subtotal.toLocaleString()}</span>
+                <span className="font-semibold text-slate-200">
+                  ৳{subtotal.toLocaleString()}
+                </span>
               </div>
               <div className="flex justify-between text-slate-400">
                 <span>Shipping:</span>
@@ -380,9 +425,13 @@ export const CartCheckout = ({ onOrderSuccess }) => {
 
           <div>
             <span className="text-xs font-bold px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
-              {paymentMethod === 'COD' ? 'Order Confirmed — Pay on Delivery' : 'Payment Verified & Confirmed'}
+              {paymentMethod === 'COD'
+                ? 'Order Confirmed — Pay on Delivery'
+                : 'Payment Verified & Confirmed'}
             </span>
-            <h2 className="text-2xl font-black text-slate-100 mt-2">Order Placed Successfully!</h2>
+            <h2 className="text-2xl font-black text-slate-100 mt-2">
+              Order Placed Successfully!
+            </h2>
             <p className="text-xs text-slate-400 mt-1">
               {orderResult.transactionId
                 ? `Transaction Reference: ${orderResult.transactionId}`
