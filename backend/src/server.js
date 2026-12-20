@@ -3,6 +3,24 @@ import { env } from "./config/env.js";
 import { connectDB, disconnectDB } from "./config/db.js";
 import { seedDefaultData } from "./config/defaultData.js";
 
+let dbPromise = null;
+
+const ensureDB = () => {
+  if (!dbPromise) {
+    dbPromise = connectDB()
+      .then(() => seedDefaultData())
+      .catch((err) => {
+        dbPromise = null;
+        console.error("DB init failed:", err);
+        throw err;
+      });
+  }
+  return dbPromise;
+};
+
+// Eagerly kick off connection on cold start
+ensureDB().catch(() => { });
+
 if (process.env.VERCEL !== "1") {
   const start = async () => {
     await connectDB();
@@ -13,7 +31,12 @@ if (process.env.VERCEL !== "1") {
     });
   };
   start();
+
+  // Graceful shutdown only locally
+  process.on("SIGINT", async () => {
+    await disconnectDB();
+    process.exit(0);
+  });
 }
 
-// Vercel needs this to recognize the Express app
 export default app;
