@@ -14,7 +14,6 @@ const router = Router();
 
 /* ── Clerk auth guard helpers ─────────────────────────── */
 
-// Require any signed-in user. Attaches req.clerkUserId.
 const requireAuth = (req, res, next) => {
   const { userId } = getAuth(req);
   if (!userId) {
@@ -24,7 +23,6 @@ const requireAuth = (req, res, next) => {
   next();
 };
 
-// Require a signed-in user whose Clerk publicMetadata.role is one of `roles`.
 const requireRole = (...roles) => (req, res, next) => {
   const { userId, sessionClaims } = getAuth(req);
   if (!userId) {
@@ -39,7 +37,6 @@ const requireRole = (...roles) => (req, res, next) => {
   next();
 };
 
-// Attach user if present, but don't block.
 const optionalAuth = (req, res, next) => {
   const { userId, sessionClaims } = getAuth(req);
   if (userId) {
@@ -66,6 +63,7 @@ router.get('/auth/profile', requireAuth, (req, res) => {
 
 /* ── Products ─────────────────────────────────────────── */
 router.get('/products', optionalAuth, validate(v.productQuerySchema, 'query'), products.getProducts);
+router.get('/categories', products.getCategories);
 router.get('/products/:id', products.getProductById);
 router.post('/products', requireRole('seller', 'admin'), validate(v.createProductSchema), products.createProduct);
 router.put('/products/:id', requireRole('seller', 'admin'), validate(v.updateProductSchema), products.updateProduct);

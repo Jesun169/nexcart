@@ -1,49 +1,54 @@
 import { Product } from '../models/Product.js';
-import { Seller } from '../models/Seller.js';
 import { PriceHistory } from '../models/PriceHistory.js';
-import { Review } from '../models/Review.js';
 import { ApiError } from '../utils/ApiError.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
-import { recordAudit } from '../services/auditService.js';
-import { parseNaturalLanguageQuery } from '../services/nlpService.js';
 
+/* ── List products ────────────────────────────── */
 export const getProducts = asyncHandler(async (req, res) => {
-  const { category, brand, minPrice, maxPrice, rating, search, sellerId, sort, page, limit } = req.query;
+  const {
+    page = 1,
+    limit = 20,
+    category,
+    brand,
+    search,
+    minPrice,
+    maxPrice,
+    minRating,
+    sort = 'newest',
+  } = req.query;
 
   const filter = { status: 'approved' };
 
-  if (category) filter.category = category;
+  if (category && category !== 'All Categories') filter.category = category;
   if (brand) filter.brand = brand;
-  if (sellerId) filter.sellerId = sellerId;
-
-  if (minPrice != null || maxPrice != null) {
+  if (minPrice || maxPrice) {
     filter.price = {};
-    if (minPrice != null) filter.price.$gte = minPrice;
-    if (maxPrice != null) filter.price.$lte = maxPrice;
+    if (minPrice) filter.price.$gte = Number(minPrice);
+    if (maxPrice) filter.price.$lte = Number(maxPrice);
   }
-
-  if (rating != null) filter.rating = { $gte: rating };
-
+  if (minRating) filter.rating = { $gte: Number(minRating) };
   if (search) {
-    // Text search on name, description, brand, tags.
     filter.$or = [
       { name: { $regex: search, $options: 'i' } },
       { description: { $regex: search, $options: 'i' } },
-      { brand: { $regex: search, $options: 'i' } },
       { tags: { $regex: search, $options: 'i' } },
     ];
   }
 
   const sortMap = {
     newest: { createdAt: -1 },
-    'price-low': { price: 1 },
-    'price-high': { price: -1 },
+    price_asc: { price: 1 },
+    price_desc: { price: -1 },
     rating: { rating: -1 },
   };
+  const sortBy = sortMap[sort] || sortMap.newest;
 
-  const skip = (page - 1) * limit;
+  const pageNum = Math.max(1, Number(page));
+  const limitNum = Math.min(100, Math.max(1, Number(limit)));
+  const skip = (pageNum - 1) * limitNum;
+
   const [items, total] = await Promise.all([
-    Product.find(filter).sort(sortMap[sort] || sortMap.newest).skip(skip).limit(limit).lean(),
+    Product.find(filter).sort(sortBy).skip(skip).limit(limitNum).lean(),
     Product.countDocuments(filter),
   ]);
 
@@ -51,135 +56,62 @@ export const getProducts = asyncHandler(async (req, res) => {
     success: true,
     data: items,
     pagination: {
-      page,
-      limit,
+      page: pageNum,
+      limit: limitNum,
       total,
-      pages: Math.ceil(total / limit),
+      pages: Math.ceil(total / limitNum),
     },
   });
 });
 
+/* ── Distinct categories (for Home + Shop sidebar) ── */
+export const getCategories = asyncHandler(async (req, res) => {
+  const raw = await Product.distinct('category', { status: 'approved' });
+  const categories = raw
+    .filter((c) => typeof c === 'string' && c.trim().length > 0)
+    .sort();
+  res.json({ success: true, data: categories });
+});
+
+/* ── Product detail ───────────────────────────── */
 export const getProductById = asyncHandler(async (req, res) => {
   const product = await Product.findById(req.params.id).lean();
   if (!product) throw ApiError.notFound('Product not found', 'PRODUCT_NOT_FOUND');
 
-  const [priceHistory, reviews, related] = await Promise.all([
-    PriceHistory.findOne({ productId: product._id }).lean(),
-    Review.find({ productId: product._id }).sort({ createdAt: -1 }).limit(50).lean(),
-    Product.find({
-      category: product.category,
-      _id: { $ne: product._id },
-      status: 'approved',
-    }).limit(4).lean(),
-  ]);
+  const priceHistory = await PriceHistory.findOne({ productId: product._id }).lean();
 
   res.json({
     success: true,
-    data: {
-      ...product,
-      priceHistory: priceHistory?.history || [],
-      reviews,
-      relatedProducts: related,
-    },
+    data: { ...product, priceHistory: priceHistory?.history || [] },
   });
 });
 
+/* ── Create product (seller/admin) ────────────── */
 export const createProduct = asyncHandler(async (req, res) => {
-  const user = req.user;
-
-  // Seller must have an approved seller profile.
-  const seller = await Seller.findOne({
-    userId: user._id,
-    status: 'approved',
-  });
-
-  if (!seller) throw ApiError.forbidden('Only approved sellers can create products', 'NOT_APPROVED_SELLER');
-
-  const { price, originalPrice, ...rest } = req.body;
-
-  const product = await Product.create({
-    ...rest,
-    price,
-    originalPrice: originalPrice ?? price,
-    discount: originalPrice ? Math.round(((originalPrice - price) / originalPrice) * 100) : 0,
-    sellerId: seller._id,
-    sellerName: seller.storeName,
-    slug: rest.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''),
-  });
+  const product = await Product.create(req.body);
 
   await PriceHistory.create({
     productId: product._id,
     history: [{ date: new Date(), price: product.price }],
   });
 
-  await recordAudit({
-    actorId: user._id,
-    actorName: user.name,
-    action: 'PRODUCT_CREATED',
-    details: `Created "${product.name}" (৳${product.price})`,
-  });
-
-  res.status(201).json({
-    success: true,
-    message: 'Product created and published.',
-    data: product,
-  });
+  res.status(201).json({ success: true, data: product });
 });
 
+/* ── Update product ───────────────────────────── */
 export const updateProduct = asyncHandler(async (req, res) => {
-  const product = await Product.findById(req.params.id);
+  const product = await Product.findByIdAndUpdate(req.params.id, req.body, {
+    new: true,
+    runValidators: true,
+  });
   if (!product) throw ApiError.notFound('Product not found', 'PRODUCT_NOT_FOUND');
-
-  // Ownership: seller must own this product, or user must be admin.
-  const owns = await Seller.exists({ _id: product.sellerId, userId: req.user._id });
-  if (!owns && req.user.role !== 'admin') {
-    throw ApiError.forbidden('You do not own this product', 'NOT_OWNER');
-  }
-
-  // Explicitly allow only editable fields. Never `Object.assign` user input.
-  const allowed = ['name', 'description', 'category', 'subcategory', 'brand', 'price', 'originalPrice', 'stock', 'images', 'tags', 'specifications', 'variants'];
-  const updates = {};
-  for (const key of allowed) {
-    if (key in req.body) updates[key] = req.body[key];
-  }
-
-  const oldPrice = product.price;
-  Object.assign(product, updates);
-
-  if (updates.originalPrice) {
-    product.discount = Math.round(((updates.originalPrice - product.price) / updates.originalPrice) * 100);
-  }
-
-  await product.save();
-
-  if (updates.price != null && updates.price !== oldPrice) {
-    await PriceHistory.updateOne(
-      { productId: product._id },
-      { $push: { history: { date: new Date(), price: updates.price } } },
-      { upsert: true }
-    );
-  }
-
-  res.json({ success: true, message: 'Product updated.', data: product });
+  res.json({ success: true, data: product });
 });
 
+/* ── Delete product ───────────────────────────── */
 export const deleteProduct = asyncHandler(async (req, res) => {
-  const product = await Product.findById(req.params.id);
+  const product = await Product.findByIdAndDelete(req.params.id);
   if (!product) throw ApiError.notFound('Product not found', 'PRODUCT_NOT_FOUND');
-
-  const owns = await Seller.exists({ _id: product.sellerId, userId: req.user._id });
-  if (!owns && req.user.role !== 'admin') {
-    throw ApiError.forbidden('You do not own this product', 'NOT_OWNER');
-  }
-
-  await product.deleteOne();
-
-  await recordAudit({
-    actorId: req.user._id,
-    actorName: req.user.name,
-    action: 'PRODUCT_DELETED',
-    details: `Deleted "${product.name}"`,
-  });
-
-  res.json({ success: true, message: `Deleted "${product.name}".` });
+  await PriceHistory.deleteOne({ productId: product._id });
+  res.json({ success: true, message: 'Product deleted' });
 });
