@@ -1,7 +1,6 @@
 import mongoose from 'mongoose';
 import { env } from './env.js';
 
-// Cache the connection promise across warm invocations (Vercel Serverless)
 let cachedPromise = null;
 
 const setupListeners = () => {
@@ -18,12 +17,9 @@ const setupListeners = () => {
 };
 
 export const connectDB = async () => {
-  // Reuse existing connection if ready
   if (mongoose.connection.readyState === 1) {
     return mongoose.connection;
   }
-
-  // Reuse in-flight connection promise
   if (cachedPromise) {
     return cachedPromise;
   }
@@ -32,16 +28,16 @@ export const connectDB = async () => {
     mongoose.set('strictQuery', true);
     await mongoose.connect(env.MONGO_URI, {
       serverSelectionTimeoutMS: 8000,
-      bufferCommands: false, // fail fast instead of buffering for 10s
+      bufferCommands: false,
       maxPoolSize: 10,
     });
     console.log(`✓ MongoDB connected → ${mongoose.connection.host}/${mongoose.connection.name}`);
     setupListeners();
     return mongoose.connection;
   })().catch((err) => {
-    cachedPromise = null; // reset so next request can retry
+    cachedPromise = null;
     console.error('✗ MongoDB connection failed:', err.message);
-    throw err; // don't process.exit — let the caller decide
+    throw err;
   });
 
   return cachedPromise;
