@@ -1,9 +1,8 @@
 {
-    "version": 2,
-    "routes": [
+    "rewrites": [
         {
-            "src": "/(.*)",
-            "dest": "src/server.js"
+            "source": "/(.*)",
+            "destination": "/src/server.js"
         }
     ]
 }
