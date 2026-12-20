@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import { getAuth } from '@clerk/express';
+import { getAuth, clerkClient } from '@clerk/express';
 import { Order } from '../models/Order.js';
 import { Product } from '../models/Product.js';
 import { Coupon } from '../models/Coupon.js';
@@ -12,7 +12,6 @@ import { recordAudit } from '../services/auditService.js';
 const SHIPPING_FEE = 120;
 const FREE_SHIPPING_THRESHOLD = 10000;
 
-// Valid status transitions — prevents skipping steps (e.g. Pending -> Delivered)
 const VALID_TRANSITIONS = {
   Pending: ['Confirmed', 'Cancelled'],
   Confirmed: ['Processing', 'Cancelled'],
@@ -20,35 +19,64 @@ const VALID_TRANSITIONS = {
   Shipped: ['Delivered', 'Returned'],
   Delivered: ['Returned'],
   Cancelled: [],
-  Returned: []
+  Returned: [],
 };
 
-// Helper: pull the current Clerk user out of the request.
-// Returns { clerkId, email, name, role } or throws if not signed in.
-function readClerkUser(req) {
+// Pull the current Clerk user out of the request.
+// Falls back to Clerk API if session claims don't contain email/name.
+async function readClerkUser(req) {
   const { userId, sessionClaims } = getAuth(req);
   if (!userId) {
     throw ApiError.unauthorized('You must be signed in to do this.', 'NOT_SIGNED_IN');
   }
-  const email =
+
+  let email =
     sessionClaims?.email ||
     sessionClaims?.emailAddress ||
+    sessionClaims?.primaryEmail ||
     null;
-  const name =
+
+  let name =
     sessionClaims?.name ||
     sessionClaims?.fullName ||
     sessionClaims?.firstName ||
-    'Customer';
+    null;
+
   const role =
     sessionClaims?.metadata?.role ||
     sessionClaims?.publicMetadata?.role ||
     'customer';
-  return { clerkId: userId, email, name, role };
+
+  // If claims are missing email or name, fetch from Clerk
+  if (!email || !name) {
+    try {
+      const user = await clerkClient.users.getUser(userId);
+      if (!email) email = user.emailAddresses?.[0]?.emailAddress || null;
+      if (!name) name = user.fullName || user.username || 'Customer';
+    } catch (err) {
+      // continue with whatever we have
+    }
+  }
+
+  return {
+    clerkId: userId,
+    email: email || 'unknown@example.com',
+    name: name || 'Customer',
+    role,
+  };
 }
 
 export const createOrder = asyncHandler(async (req, res) => {
   const { items, shippingAddress, paymentMethod, couponCode } = req.body;
-  const { clerkId, email: customerEmail, name: customerName } = readClerkUser(req);
+
+  if (!Array.isArray(items) || items.length === 0) {
+    throw ApiError.badRequest('Order must contain at least one item.', 'EMPTY_ITEMS');
+  }
+  if (!shippingAddress?.street || !shippingAddress?.city || !shippingAddress?.postalCode) {
+    throw ApiError.badRequest('Shipping address is incomplete.', 'ADDRESS_INCOMPLETE');
+  }
+
+  const { clerkId, email: customerEmail, name: customerName } = await readClerkUser(req);
 
   // 1) Load all products in one query.
   const productIds = items.map((i) => i.productId);
@@ -76,7 +104,7 @@ export const createOrder = asyncHandler(async (req, res) => {
     verifiedItems.push({
       productId: product._id,
       name: product.name,
-      variantName: item.variantName,
+      variantName: item.variantName || 'Standard',
       price: product.price,
       quantity: item.quantity,
       sellerId: product.sellerId,
@@ -103,8 +131,6 @@ export const createOrder = asyncHandler(async (req, res) => {
           ? Math.min((subtotal * coupon.discountValue) / 100, coupon.maxDiscount ?? Infinity)
           : coupon.discountValue;
 
-      coupon.usedCount += 1;
-      await coupon.save();
       appliedCoupon = coupon.code;
     }
   }
@@ -121,7 +147,7 @@ export const createOrder = asyncHandler(async (req, res) => {
     userId: clerkId,
   });
 
-  // 5) Atomically reserve stock. If any product fails, abort everything.
+  // 5) Atomically reserve stock + create order.
   const session = await mongoose.startSession();
   let order;
 
@@ -147,7 +173,7 @@ export const createOrder = asyncHandler(async (req, res) => {
       const [created] = await Order.create(
         [
           {
-            userId: clerkId,             // Clerk string ID
+            userId: clerkId,
             customerName,
             customerEmail,
             items: verifiedItems,
@@ -158,9 +184,10 @@ export const createOrder = asyncHandler(async (req, res) => {
             totalAmount,
             paymentMethod,
             paymentStatus: paymentMethod === 'COD' ? 'pending' : 'paid',
-            transactionId: paymentMethod === 'COD'
-              ? null
-              : `TRX-${Date.now()}-${Math.random().toString(36).slice(2, 8).toUpperCase()}`,
+            transactionId:
+              paymentMethod === 'COD'
+                ? null
+                : `TRX-${Date.now()}-${Math.random().toString(36).slice(2, 8).toUpperCase()}`,
             orderStatus: 'Confirmed',
             timeline: [
               { status: 'Pending', note: 'Order placed' },
@@ -178,6 +205,15 @@ export const createOrder = asyncHandler(async (req, res) => {
         { session }
       );
       order = created;
+
+      // Increment coupon usage inside the same transaction
+      if (appliedCoupon) {
+        await Coupon.updateOne(
+          { code: appliedCoupon },
+          { $inc: { usedCount: 1 } },
+          { session }
+        );
+      }
     });
   } finally {
     session.endSession();
@@ -200,22 +236,21 @@ export const createOrder = asyncHandler(async (req, res) => {
 });
 
 export const getUserOrders = asyncHandler(async (req, res) => {
-  const { clerkId } = readClerkUser(req);
+  const { clerkId } = await readClerkUser(req);
   const orders = await Order.find({ userId: clerkId }).sort({ createdAt: -1 }).lean();
   res.json({ success: true, data: orders });
 });
 
 export const getOrderById = asyncHandler(async (req, res) => {
-  const { clerkId, role } = readClerkUser(req);
+  const { clerkId, role } = await readClerkUser(req);
   const order = await Order.findById(req.params.id).lean();
   if (!order) throw ApiError.notFound('Order not found', 'ORDER_NOT_FOUND');
 
-  const isOwner = order.userId === clerkId;      // string compare
+  const isOwner = order.userId === clerkId;
   const isAdmin = role === 'admin';
 
   let isSellerOfOrder = false;
   if (role === 'seller') {
-    // Sellers are linked to Clerk via Seller.clerkId (add this field if not present).
     const seller = await Seller.findOne({ clerkId }).select('_id').lean();
     if (seller) {
       isSellerOfOrder = order.items.some(
@@ -233,23 +268,23 @@ export const getOrderById = asyncHandler(async (req, res) => {
 
 export const updateOrderStatus = asyncHandler(async (req, res) => {
   const { status, note } = req.body;
-  const { clerkId, role } = readClerkUser(req);
+  const { clerkId, role } = await readClerkUser(req);
 
   const order = await Order.findById(req.params.id);
   if (!order) throw ApiError.notFound('Order not found', 'ORDER_NOT_FOUND');
 
-  // Sellers can only update orders that contain their items.
   if (role === 'seller') {
     const seller = await Seller.findOne({ clerkId }).select('_id').lean();
-    const mine = seller && order.items.some(
-      (i) => i.sellerId && i.sellerId.toString() === seller._id.toString()
-    );
+    const mine =
+      seller &&
+      order.items.some(
+        (i) => i.sellerId && i.sellerId.toString() === seller._id.toString()
+      );
     if (!mine) throw ApiError.forbidden('Not your order to update', 'NOT_YOUR_ORDER');
   } else if (role !== 'admin') {
     throw ApiError.forbidden('Only sellers and admins can update orders.', 'NOT_ALLOWED');
   }
 
-  // Enforce legal status transitions.
   const allowed = VALID_TRANSITIONS[order.orderStatus] || [];
   if (!allowed.includes(status)) {
     throw ApiError.badRequest(
@@ -261,7 +296,6 @@ export const updateOrderStatus = asyncHandler(async (req, res) => {
   order.orderStatus = status;
   order.timeline.push({ status, note, timestamp: new Date() });
 
-  // Restore inventory on cancel/return.
   if (status === 'Cancelled' || status === 'Returned') {
     for (const item of order.items) {
       await Product.updateOne(
@@ -271,7 +305,6 @@ export const updateOrderStatus = asyncHandler(async (req, res) => {
     }
   }
 
-  // COD: mark as paid when delivered.
   if (status === 'Delivered' && order.paymentMethod === 'COD') {
     order.paymentStatus = 'paid';
   }

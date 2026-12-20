@@ -16,11 +16,11 @@ const orderItemSchema = new mongoose.Schema(
 
 const orderSchema = new mongoose.Schema(
   {
-    userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+    userId: { type: String, required: true, index: true },
     customerName: { type: String, required: true },
     customerEmail: { type: String, required: true },
 
-    items: { type: [orderItemSchema], required: true, validate: v => v.length > 0 },
+    items: { type: [orderItemSchema], required: true, validate: (v) => v.length > 0 },
 
     subtotal: { type: Number, required: true, min: 0 },
     discount: { type: Number, default: 0, min: 0 },
@@ -39,7 +39,8 @@ const orderSchema = new mongoose.Schema(
       default: 'pending',
       index: true,
     },
-    transactionId: { type: String, required: true },
+    // Optional for COD — required only when an online payment reference exists
+    transactionId: { type: String, default: null },
 
     orderStatus: {
       type: String,
