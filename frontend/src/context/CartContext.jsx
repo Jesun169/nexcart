@@ -2,70 +2,127 @@ import React, { createContext, useContext, useState, useEffect } from 'react';
 
 const CartContext = createContext();
 
+const STORAGE_KEY = 'nexcart_cart';
+
+// Normalize any product-like object into a consistent cart item with productId
+const normalizeProduct = (product, quantity = 1, variantName = 'Standard') => {
+  const productId =
+    product.productId ||
+    product._id ||
+    product.id ||
+    (typeof product === 'string' ? product : null);
+
+  if (!productId) {
+    console.error('Cart: cannot add product without an id', product);
+    return null;
+  }
+
+  return {
+    productId: String(productId),
+    name: product.name || 'Product',
+    price: Number(product.price) || 0,
+    image: product.image || product.images?.[0] || '',
+    sellerId: product.sellerId || null,
+    sellerName: product.sellerName || '',
+    variantName: variantName || 'Standard',
+    quantity: Number(quantity) || 1,
+  };
+};
+
 export const CartProvider = ({ children }) => {
   const [cartItems, setCartItems] = useState(() => {
-    const saved = localStorage.getItem('nexcart_cart');
-    return saved ? JSON.parse(saved) : [
-      {
-        productId: 'prd-103',
-        name: 'HyperPace Nitro Elite Running Shoes',
-        variantName: 'Size 42 / Black',
-        price: 4800,
-        quantity: 1,
-        image: 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=400',
-        sellerId: 'sel-103',
-        stock: 42
-      }
-    ];
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed)) return [];
+
+      // Migration: ensure old items get a productId
+      return parsed
+        .map((item) => {
+          const id = item.productId || item._id || item.id;
+          if (!id) return null;
+          return {
+            productId: String(id),
+            name: item.name || 'Product',
+            price: Number(item.price) || 0,
+            image: item.image || item.images?.[0] || '',
+            sellerId: item.sellerId || null,
+            sellerName: item.sellerName || '',
+            variantName: item.variantName || 'Standard',
+            quantity: Number(item.quantity) || 1,
+          };
+        })
+        .filter(Boolean);
+    } catch {
+      return [];
+    }
   });
 
   const [appliedCoupon, setAppliedCoupon] = useState(null);
 
+  // Persist to localStorage on change
   useEffect(() => {
-    localStorage.setItem('nexcart_cart', JSON.stringify(cartItems));
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(cartItems));
+    } catch {
+      // ignore quota errors
+    }
   }, [cartItems]);
 
-  const addToCart = (product, variantName = 'Standard', quantity = 1) => {
-    setCartItems(prev => {
-      const existingIndex = prev.findIndex(item => item.productId === product.id && item.variantName === variantName);
-      if (existingIndex > -1) {
-        const updated = [...prev];
-        const newQty = updated[existingIndex].quantity + quantity;
-        updated[existingIndex].quantity = Math.min(newQty, product.stock || 99);
-        return updated;
-      } else {
-        return [
-          ...prev,
-          {
-            productId: product.id,
-            name: product.name,
-            variantName,
-            price: product.price,
-            quantity,
-            image: product.images?.[0] || 'https://images.unsplash.com/photo-1526170375885-4d8ecf77b99f?w=400',
-            sellerId: product.sellerId,
-            stock: product.stock || 50
-          }
-        ];
+  const addToCart = (product, quantity = 1, variantName = 'Standard') => {
+    const normalized = normalizeProduct(product, quantity, variantName);
+    if (!normalized) return;
+
+    setCartItems((prev) => {
+      const idx = prev.findIndex(
+        (i) =>
+          (i.productId || i._id || i.id) === normalized.productId &&
+          i.variantName === normalized.variantName
+      );
+
+      if (idx >= 0) {
+        const next = [...prev];
+        next[idx] = {
+          ...next[idx],
+          quantity: next[idx].quantity + normalized.quantity,
+        };
+        return next;
       }
+      return [...prev, normalized];
     });
   };
 
-  const updateQuantity = (productId, variantName, delta) => {
-    setCartItems(prev => {
-      return prev.map(item => {
-        if (item.productId === productId && item.variantName === variantName) {
-          const newQty = item.quantity + delta;
-          if (newQty <= 0) return null;
-          return { ...item, quantity: Math.min(newQty, item.stock) };
-        }
-        return item;
-      }).filter(Boolean);
-    });
+  const updateQuantity = (productId, variantName = 'Standard', delta) => {
+    if (!productId) return;
+
+    setCartItems((prev) =>
+      prev
+        .map((item) => {
+          const id = item.productId || item._id || item.id;
+          if (id === String(productId) && (item.variantName || 'Standard') === variantName) {
+            const newQty = (item.quantity || 1) + delta;
+            if (newQty <= 0) return null;
+            return { ...item, quantity: newQty };
+          }
+          return item;
+        })
+        .filter(Boolean)
+    );
   };
 
-  const removeFromCart = (productId, variantName) => {
-    setCartItems(prev => prev.filter(item => !(item.productId === productId && item.variantName === variantName)));
+  const removeFromCart = (productId, variantName = 'Standard') => {
+    if (!productId) return;
+
+    setCartItems((prev) =>
+      prev.filter((item) => {
+        const id = item.productId || item._id || item.id;
+        return !(
+          id === String(productId) &&
+          (item.variantName || 'Standard') === variantName
+        );
+      })
+    );
   };
 
   const clearCart = () => {
@@ -73,37 +130,50 @@ export const CartProvider = ({ children }) => {
     setAppliedCoupon(null);
   };
 
-  const subtotal = cartItems.reduce((sum, item) => sum + item.price * item.quantity, 0);
-  
-  let discountAmount = 0;
-  if (appliedCoupon) {
-    if (appliedCoupon.type === 'percentage') {
-      discountAmount = Math.min((subtotal * appliedCoupon.discountValue) / 100, appliedCoupon.maxDiscount || Infinity);
-    } else {
-      discountAmount = appliedCoupon.discountValue;
-    }
-  }
+  // Derived values
+  const subtotal = cartItems.reduce(
+    (sum, item) => sum + (Number(item.price) || 0) * (Number(item.quantity) || 0),
+    0
+  );
 
-  const shippingFee = subtotal > 10000 || cartItems.length === 0 ? 0 : 120;
+  const discountAmount = appliedCoupon
+    ? Math.min(
+      appliedCoupon.type === 'percentage'
+        ? (subtotal * appliedCoupon.discountValue) / 100
+        : appliedCoupon.discountValue,
+      appliedCoupon.maxDiscount ?? Infinity
+    )
+    : 0;
+
+  const FREE_SHIPPING_THRESHOLD = 10000;
+  const SHIPPING_FEE = 120;
+  const shippingFee = subtotal === 0 ? 0 : subtotal >= FREE_SHIPPING_THRESHOLD ? 0 : SHIPPING_FEE;
+
   const totalAmount = Math.max(0, subtotal - discountAmount + shippingFee);
 
   return (
-    <CartContext.Provider value={{
-      cartItems,
-      addToCart,
-      updateQuantity,
-      removeFromCart,
-      clearCart,
-      subtotal,
-      discountAmount,
-      shippingFee,
-      totalAmount,
-      appliedCoupon,
-      setAppliedCoupon
-    }}>
+    <CartContext.Provider
+      value={{
+        cartItems,
+        addToCart,
+        updateQuantity,
+        removeFromCart,
+        clearCart,
+        subtotal,
+        discountAmount,
+        shippingFee,
+        totalAmount,
+        appliedCoupon,
+        setAppliedCoupon,
+      }}
+    >
       {children}
     </CartContext.Provider>
   );
 };
 
-export const useCart = () => useContext(CartContext);
+export const useCart = () => {
+  const ctx = useContext(CartContext);
+  if (!ctx) throw new Error('useCart must be used inside CartProvider');
+  return ctx;
+};
