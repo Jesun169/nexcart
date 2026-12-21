@@ -88,7 +88,7 @@ export const Navbar = () => {
               className={`font-extrabold tracking-tight bg-gradient-to-r from-cyan-400 via-sky-300 to-blue-500 bg-clip-text text-transparent transition-all duration-300 ${scrolled ? 'text-xl' : 'text-2xl'
                 }`}
             >
-              NexCart
+              Dhaka
             </span>
           </button>
 
